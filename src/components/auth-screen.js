@@ -1,0 +1,291 @@
+import { useState } from "react";
+import {
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+
+export default function AuthScreen() {
+  const [isLogin, setIsLogin] = useState(true);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleSubmit = () => {
+    Alert.alert(
+      "CampusFind",
+      "Authentication will be connected in a later deliverable.",
+    );
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 20 : 0}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <View style={styles.logo}>
+            <Text style={styles.logoText}>CF</Text>
+          </View>
+
+          <Text style={styles.appName}>CampusFind</Text>
+          <Text style={styles.tagline}>Lost something? Find it here.</Text>
+        </View>
+
+        <View style={styles.formContainer}>
+          <Text style={styles.heading}>
+            {isLogin ? "Welcome Back!" : "Create Account"}
+          </Text>
+
+          <Text style={styles.subtitle}>
+            {isLogin
+              ? "Sign in to continue to CampusFind"
+              : "Join your campus lost and found community"}
+          </Text>
+
+          <View style={styles.switchContainer}>
+            <TouchableOpacity
+              style={[styles.switchButton, isLogin && styles.activeSwitch]}
+              onPress={() => setIsLogin(true)}
+            >
+              <Text
+                style={[styles.switchText, isLogin && styles.activeSwitchText]}
+              >
+                Login
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.switchButton, !isLogin && styles.activeSwitch]}
+              onPress={() => setIsLogin(false)}
+            >
+              <Text
+                style={[styles.switchText, !isLogin && styles.activeSwitchText]}
+              >
+                Sign Up
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {!isLogin && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Full Name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your full name"
+                placeholderTextColor="#94A3B8"
+                value={name}
+                onChangeText={setName}
+                returnKeyType="next"
+              />
+            </View>
+          )}
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Email Address</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your university email"
+              placeholderTextColor="#94A3B8"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              value={email}
+              onChangeText={setEmail}
+              returnKeyType="next"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              placeholderTextColor="#94A3B8"
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              returnKeyType="done"
+              onSubmitEditing={handleSubmit}
+            />
+          </View>
+
+          <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
+            <Text style={styles.submitButtonText}>
+              {isLogin ? "Login" : "Create Account"}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              {isLogin
+                ? "Don't have an account? "
+                : "Already have an account? "}
+            </Text>
+
+            <TouchableOpacity onPress={() => setIsLogin(!isLogin)}>
+              <Text style={styles.footerLink}>
+                {isLogin ? "Sign Up" : "Login"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <Text style={styles.bottomText}>
+          CampusFind · University Lost & Found
+        </Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#F1F5F9",
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 35,
+  },
+  header: {
+    alignItems: "center",
+    marginBottom: 30,
+  },
+  logo: {
+    width: 76,
+    height: 76,
+    borderRadius: 24,
+    backgroundColor: "#1E3A8A",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  logoText: {
+    color: "#FFFFFF",
+    fontSize: 27,
+    fontWeight: "800",
+  },
+  appName: {
+    fontSize: 30,
+    fontWeight: "800",
+    color: "#172554",
+  },
+  tagline: {
+    fontSize: 14,
+    color: "#64748B",
+    marginTop: 7,
+  },
+  formContainer: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    padding: 22,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  heading: {
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#172554",
+  },
+  subtitle: {
+    fontSize: 13,
+    color: "#64748B",
+    marginTop: 7,
+    marginBottom: 23,
+  },
+  switchContainer: {
+    flexDirection: "row",
+    backgroundColor: "#F1F5F9",
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 24,
+  },
+  switchButton: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderRadius: 9,
+  },
+  activeSwitch: {
+    backgroundColor: "#1E3A8A",
+  },
+  switchText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  activeSwitchText: {
+    color: "#FFFFFF",
+  },
+  inputGroup: {
+    marginBottom: 18,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#334155",
+    marginBottom: 9,
+  },
+  input: {
+    height: 52,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 11,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: "#172554",
+    backgroundColor: "#FFFFFF",
+  },
+  submitButton: {
+    backgroundColor: "#1E3A8A",
+    height: 54,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 8,
+  },
+  submitButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 23,
+  },
+  footerText: {
+    fontSize: 13,
+    color: "#64748B",
+  },
+  footerLink: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1E3A8A",
+  },
+  bottomText: {
+    textAlign: "center",
+    color: "#94A3B8",
+    fontSize: 11,
+    marginTop: 25,
+  },
+});
