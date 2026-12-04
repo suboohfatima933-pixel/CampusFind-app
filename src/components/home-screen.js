@@ -285,9 +285,7 @@ export default function HomeScreen() {
           styles.addButton,
           { bottom: 83 + insets.bottom },
         ]}
-        onPress={() =>
-          Alert.alert('Report Item', 'Report Form screen will be connected next.')
-        }
+        onPress={() => router.push('/report-form')}
       >
         <Text style={styles.addButtonText}>+</Text>
       </TouchableOpacity>
