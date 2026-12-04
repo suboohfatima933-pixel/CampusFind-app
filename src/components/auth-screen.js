@@ -1,27 +1,27 @@
+
 import { useState } from "react";
+import { useRouter } from "expo-router";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export default function AuthScreen() {
+  const router = useRouter();
+
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   const handleSubmit = () => {
-    Alert.alert(
-      "CampusFind",
-      "Authentication will be connected in a later deliverable.",
-    );
+    router.replace("/home");
   };
 
   return (
