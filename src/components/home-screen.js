@@ -282,9 +282,7 @@ export default function HomeScreen() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() =>
-            Alert.alert('Claim Requests', 'Claim Requests screen will be connected next.')
-          }
+          onPress={() => router.push('/claims')}
         >
           <Text style={styles.navIcon}>♧</Text>
           <Text style={styles.navText}>Claims</Text>
