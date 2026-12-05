@@ -22,6 +22,8 @@ const reports = [
     date: 'Dec 04, 2026',
     type: 'Lost',
     description: 'Blue university student ID card.',
+    status: 'Open',
+    isOwner: true,
   },
   {
     id: '2',
@@ -31,6 +33,8 @@ const reports = [
     date: 'Dec 03, 2026',
     type: 'Found',
     description: 'Black leather wallet found near the cafeteria.',
+    status: 'Open',
+    isOwner: false,
   },
   {
     id: '3',
@@ -40,6 +44,8 @@ const reports = [
     date: 'Dec 02, 2026',
     type: 'Lost',
     description: 'A set of car keys with a small keychain.',
+    status: 'Open',
+    isOwner: true,
   },
   {
     id: '4',
@@ -49,6 +55,8 @@ const reports = [
     date: 'Dec 01, 2026',
     type: 'Found',
     description: 'Samsung phone found in a classroom.',
+    status: 'Open',
+    isOwner: false,
   },
   {
     id: '5',
@@ -58,6 +66,8 @@ const reports = [
     date: 'Nov 30, 2026',
     type: 'Lost',
     description: 'Black backpack containing notebooks.',
+    status: 'Returned',
+    isOwner: true,
   },
 ];
 
@@ -100,13 +110,27 @@ export default function HomeScreen() {
     });
   }, [search, selectedCategory, selectedLocation, selectedType]);
 
+  const openReportDetails = (item) => {
+    router.push({
+      pathname: '/report-details',
+      params: {
+        name: item.name,
+        category: item.category,
+        location: item.location,
+        date: item.date,
+        type: item.type,
+        description: item.description,
+        status: item.status,
+        isOwner: String(item.isOwner),
+      },
+    });
+  };
+
   const renderReport = ({ item }) => (
     <TouchableOpacity
       style={styles.reportCard}
       activeOpacity={0.8}
-      onPress={() =>
-        Alert.alert('Report Details', 'Report Details screen will be connected next.')
-      }
+      onPress={() => openReportDetails(item)}
     >
       <View style={styles.cardTop}>
         <View style={styles.itemIcon}>
