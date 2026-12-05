@@ -12,64 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const reports = [
-  {
-    id: '1',
-    name: 'Student ID Card',
-    category: 'ID Card',
-    location: 'Library',
-    date: 'Dec 04, 2026',
-    type: 'Lost',
-    description: 'Blue university student ID card.',
-    status: 'Open',
-    isOwner: true,
-  },
-  {
-    id: '2',
-    name: 'Black Wallet',
-    category: 'Wallet',
-    location: 'Cafeteria',
-    date: 'Dec 03, 2026',
-    type: 'Found',
-    description: 'Black leather wallet found near the cafeteria.',
-    status: 'Open',
-    isOwner: false,
-  },
-  {
-    id: '3',
-    name: 'Car Keys',
-    category: 'Keys',
-    location: 'Main Gate',
-    date: 'Dec 02, 2026',
-    type: 'Lost',
-    description: 'A set of car keys with a small keychain.',
-    status: 'Open',
-    isOwner: true,
-  },
-  {
-    id: '4',
-    name: 'Samsung Phone',
-    category: 'Phone',
-    location: 'Classrooms',
-    date: 'Dec 01, 2026',
-    type: 'Found',
-    description: 'Samsung phone found in a classroom.',
-    status: 'Open',
-    isOwner: false,
-  },
-  {
-    id: '5',
-    name: 'Black Backpack',
-    category: 'Bag',
-    location: 'Library',
-    date: 'Nov 30, 2026',
-    type: 'Lost',
-    description: 'Black backpack containing notebooks.',
-    status: 'Returned',
-    isOwner: true,
-  },
-];
+import { useReports } from '../context/reports-context';
 
 const categories = ['All', 'ID Card', 'Wallet', 'Keys', 'Phone', 'Bag', 'Other'];
 const locations = ['All', 'Library', 'Cafeteria', 'Main Gate', 'Classrooms'];
@@ -77,6 +20,7 @@ const locations = ['All', 'Library', 'Cafeteria', 'Main Gate', 'Classrooms'];
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { reports } = useReports();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -108,7 +52,7 @@ export default function HomeScreen() {
         matchesType
       );
     });
-  }, [search, selectedCategory, selectedLocation, selectedType]);
+  }, [reports, search, selectedCategory, selectedLocation, selectedType]);
 
   const openReportDetails = (item) => {
     router.push({
@@ -330,9 +274,7 @@ export default function HomeScreen() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() =>
-            Alert.alert('My Reports', 'My Reports screen will be connected next.')
-          }
+          onPress={() => router.push('/my-reports')}
         >
           <Text style={styles.navIcon}>▤</Text>
           <Text style={styles.navText}>My Reports</Text>
