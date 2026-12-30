@@ -9,10 +9,12 @@ import {
   Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCategoryIcon } from '../utils/item-helpers';
 
 export default function ReportDetailsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
 
   const report = {
@@ -47,7 +49,7 @@ export default function ReportDetailsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={handleBack}
@@ -55,7 +57,7 @@ export default function ReportDetailsScreen() {
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
 
-        <View>
+        <View style={styles.headerTextContainer}>
           <Text style={styles.headerTitle}>Report Details</Text>
           <Text style={styles.headerSubtitle}>
             Complete item information
@@ -65,7 +67,10 @@ export default function ReportDetailsScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 24, 35) },
+        ]}
       >
         <View style={styles.mainCard}>
           <View style={styles.topRow}>
@@ -96,8 +101,22 @@ export default function ReportDetailsScreen() {
                 </Text>
               </View>
 
-              <View style={styles.statusBadge}>
-                <Text style={styles.statusText}>
+              <View
+                style={[
+                  styles.statusBadge,
+                  report.status === 'Returned'
+                    ? styles.returnedBadge
+                    : styles.openBadge,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    report.status === 'Returned'
+                      ? styles.returnedText
+                      : styles.openText,
+                  ]}
+                >
                   {report.status}
                 </Text>
               </View>
@@ -169,13 +188,15 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: '#1E3A8A',
-    paddingTop: 55,
     paddingBottom: 28,
     paddingHorizontal: 22,
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomLeftRadius: 25,
     borderBottomRightRadius: 25,
+  },
+  headerTextContainer: {
+    flex: 1,
   },
   backButton: {
     width: 42,
@@ -257,15 +278,25 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   statusBadge: {
-    backgroundColor: '#DBEAFE',
     paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: 20,
   },
+  openBadge: {
+    backgroundColor: '#DBEAFE',
+  },
+  returnedBadge: {
+    backgroundColor: '#DCFCE7',
+  },
   statusText: {
-    color: '#1E3A8A',
     fontSize: 11,
     fontWeight: '700',
+  },
+  openText: {
+    color: '#1E3A8A',
+  },
+  returnedText: {
+    color: '#15803D',
   },
   itemName: {
     color: '#172554',

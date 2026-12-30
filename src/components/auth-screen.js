@@ -12,10 +12,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { validateAuthForm } from "../utils/validation";
 
 export default function AuthScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
@@ -59,7 +61,13 @@ export default function AuthScreen() {
       keyboardVerticalOffset={Platform.OS === "ios" ? 20 : 0}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 20, 35),
+            paddingBottom: Math.max(insets.bottom + 20, 35),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -240,6 +248,9 @@ const styles = StyleSheet.create({
     marginTop: 7,
   },
   formContainer: {
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 22,
     padding: 22,
@@ -294,11 +305,12 @@ const styles = StyleSheet.create({
     marginBottom: 9,
   },
   input: {
-    height: 52,
+    minHeight: 52,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 11,
     paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: 14,
     color: "#172554",
     backgroundColor: "#FFFFFF",
@@ -313,7 +325,8 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     backgroundColor: "#1E3A8A",
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
     borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",

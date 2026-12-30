@@ -248,6 +248,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 15,
     paddingVertical: 17,
+    paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -261,6 +262,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 10,
     marginTop: 5,
+    textAlign: 'center',
   },
   sectionTitle: {
     color: '#172554',

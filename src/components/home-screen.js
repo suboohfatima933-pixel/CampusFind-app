@@ -147,8 +147,8 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
+      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+        <View style={styles.headerTextContainer}>
           <Text style={styles.welcomeText}>Welcome to</Text>
           <Text style={styles.headerTitle}>CampusFind</Text>
           <Text style={styles.headerSubtitle}>
@@ -169,6 +169,7 @@ export default function HomeScreen() {
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
+          returnKeyType="search"
         />
       </View>
 
@@ -197,6 +198,8 @@ export default function HomeScreen() {
       <ScrollView
         style={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Categories</Text>
@@ -266,13 +269,16 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: '#1E3A8A',
     paddingHorizontal: 24,
-    paddingTop: 55,
     paddingBottom: 27,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomLeftRadius: 25,
     borderBottomRightRadius: 25,
+  },
+  headerTextContainer: {
+    flex: 1,
+    paddingRight: 12,
   },
   welcomeText: {
     color: '#BFDBFE',
@@ -306,7 +312,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginHorizontal: 20,
     marginTop: 18,
-    height: 52,
+    minHeight: 52,
     borderRadius: 13,
     flexDirection: 'row',
     alignItems: 'center',
@@ -427,6 +433,7 @@ const styles = StyleSheet.create({
   cardInfo: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   itemName: {
     fontSize: 14,

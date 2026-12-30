@@ -5,10 +5,13 @@ import {
   Text,
   StyleSheet,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function SplashScreen() {
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.logo}>
         <Text style={styles.logoText}>CF</Text>
       </View>
@@ -19,7 +22,12 @@ export default function SplashScreen() {
         Lost something? Find it here.
       </Text>
 
-      <Text style={styles.footer}>
+      <Text
+        style={[
+          styles.footer,
+          { bottom: Math.max(insets.bottom + 24, 40) },
+        ]}
+      >
         UNIVERSITY LOST & FOUND
       </Text>
     </View>

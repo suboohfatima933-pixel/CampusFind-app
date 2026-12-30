@@ -13,6 +13,7 @@ import {
   Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import options from '../data/options.json';
 import { validateReportForm } from '../utils/validation';
 
@@ -20,6 +21,7 @@ const { categories, locations } = options;
 
 export default function ReportForm() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [type, setType] = useState('Lost');
   const [itemName, setItemName] = useState('');
@@ -105,9 +107,13 @@ export default function ReportForm() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.scrollContent}
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 24, 30) },
+        ]}
       >
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
@@ -115,7 +121,7 @@ export default function ReportForm() {
             <Text style={styles.backText}>‹</Text>
           </TouchableOpacity>
 
-          <View>
+          <View style={styles.headerTextContainer}>
             <Text style={styles.headerTitle}>Report an Item</Text>
             <Text style={styles.headerSubtitle}>
               Help your campus community
@@ -283,13 +289,15 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: '#1E3A8A',
-    paddingTop: 55,
     paddingBottom: 28,
     paddingHorizontal: 22,
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomLeftRadius: 25,
     borderBottomRightRadius: 25,
+  },
+  headerTextContainer: {
+    flex: 1,
   },
   backButton: {
     width: 42,
