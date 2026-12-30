@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -15,40 +14,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import options from '../data/options.json';
+import { validateReportForm } from '../utils/validation';
 
 const { categories, locations } = options;
-
-const validateDate = (value) => {
-  const match = value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-
-  if (!match) {
-    return 'Please enter the date in DD/MM/YYYY format.';
-  }
-
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-
-  const enteredDate = new Date(year, month - 1, day);
-
-  if (
-    enteredDate.getFullYear() !== year ||
-    enteredDate.getMonth() !== month - 1 ||
-    enteredDate.getDate() !== day
-  ) {
-    return 'Please enter a valid calendar date.';
-  }
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  enteredDate.setHours(0, 0, 0, 0);
-
-  if (enteredDate > today) {
-    return 'Future dates are not allowed. Please enter today or a past date.';
-  }
-
-  return null;
-};
 
 export default function ReportForm() {
   const router = useRouter();
@@ -59,32 +27,35 @@ export default function ReportForm() {
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
+  const [errors, setErrors] = useState({});
   const [successVisible, setSuccessVisible] = useState(false);
 
+  const clearFieldError = (field) => {
+    setErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  };
+
   const handleSubmit = () => {
-    if (
-      !itemName.trim() ||
-      !description.trim() ||
-      !category ||
-      !location ||
-      !date.trim()
-    ) {
-      Keyboard.dismiss();
-      Alert.alert(
-        'Missing Information',
-        'Please complete all fields before submitting.'
-      );
+    const result = validateReportForm({
+      itemName,
+      description,
+      category,
+      location,
+      date,
+    });
+
+    if (!result.isValid) {
+      setErrors(result.errors);
       return;
     }
 
-    const dateError = validateDate(date);
-
-    if (dateError) {
-      Keyboard.dismiss();
-      Alert.alert('Invalid Date', dateError);
-      return;
-    }
-
+    setErrors({});
     Keyboard.dismiss();
     setSuccessVisible(true);
   };
@@ -179,39 +150,77 @@ export default function ReportForm() {
 
           <Text style={styles.label}>Item Name</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, errors.itemName && styles.inputError]}
             placeholder="Enter item name"
             placeholderTextColor="#94A3B8"
             value={itemName}
-            onChangeText={setItemName}
+            onChangeText={(value) => {
+              setItemName(value);
+              clearFieldError('itemName');
+            }}
           />
+          {errors.itemName ? (
+            <Text style={styles.errorText}>{errors.itemName}</Text>
+          ) : null}
 
           <Text style={styles.label}>Description</Text>
           <TextInput
-            style={[styles.input, styles.descriptionInput]}
+            style={[
+              styles.input,
+              styles.descriptionInput,
+              errors.description && styles.inputError,
+            ]}
             placeholder="Describe the item..."
             placeholderTextColor="#94A3B8"
             value={description}
-            onChangeText={setDescription}
+            onChangeText={(value) => {
+              setDescription(value);
+              clearFieldError('description');
+            }}
             multiline
             textAlignVertical="top"
           />
+          <Text style={styles.helperText}>
+            Please avoid including private numbers such as CNIC or phone numbers.
+          </Text>
+          {errors.description ? (
+            <Text style={styles.errorText}>{errors.description}</Text>
+          ) : null}
 
           <Text style={styles.label}>Category</Text>
-          {renderOptions(categories, category, setCategory)}
+          {renderOptions(categories, category, (value) => {
+            setCategory(value);
+            clearFieldError('category');
+          })}
+          {errors.category ? (
+            <Text style={styles.errorText}>{errors.category}</Text>
+          ) : null}
 
           <Text style={styles.label}>Location</Text>
-          {renderOptions(locations, location, setLocation)}
+          {renderOptions(locations, location, (value) => {
+            setLocation(value);
+            clearFieldError('location');
+          })}
+          {errors.location ? (
+            <Text style={styles.errorText}>{errors.location}</Text>
+          ) : null}
 
           <Text style={styles.label}>Date</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, errors.date && styles.inputError]}
             placeholder="DD/MM/YYYY"
             placeholderTextColor="#94A3B8"
             value={date}
-            onChangeText={setDate}
+            onChangeText={(value) => {
+              setDate(value);
+              clearFieldError('date');
+            }}
             keyboardType="numbers-and-punctuation"
+            maxLength={10}
           />
+          {errors.date ? (
+            <Text style={styles.errorText}>{errors.date}</Text>
+          ) : null}
 
           <TouchableOpacity
             style={styles.submitButton}
@@ -242,14 +251,12 @@ export default function ReportForm() {
 
             <Text style={styles.successTitle}>
               {type === 'Lost'
-                ? 'Lost Item Report Submitted!'
-                : 'Found Item Report Submitted!'}
+                ? 'Lost Report Validated'
+                : 'Found Report Validated'}
             </Text>
 
             <Text style={styles.successMessage}>
-              {type === 'Lost'
-                ? 'Your lost item report has been submitted successfully. We hope you find your item soon!'
-                : 'Thank you for reporting this found item. Your report has been submitted successfully!'}
+              All required fields are valid. Backend saving will be connected when Supabase integration is added.
             </Text>
 
             <TouchableOpacity
@@ -369,6 +376,19 @@ const styles = StyleSheet.create({
   descriptionInput: {
     height: 105,
     paddingTop: 13,
+  },
+  inputError: {
+    borderColor: '#DC2626',
+  },
+  helperText: {
+    color: '#64748B',
+    fontSize: 11,
+    marginTop: 6,
+  },
+  errorText: {
+    color: '#DC2626',
+    fontSize: 12,
+    marginTop: 6,
   },
   optionsContainer: {
     flexDirection: 'row',

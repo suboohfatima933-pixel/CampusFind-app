@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { validateAuthForm } from "../utils/validation";
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -19,8 +21,34 @@ export default function AuthScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState({});
+
+  const clearFieldError = (field) => {
+    setErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const switchMode = (loginMode) => {
+    setIsLogin(loginMode);
+    setErrors({});
+  };
 
   const handleSubmit = () => {
+    const result = validateAuthForm({ isLogin, name, email, password });
+
+    if (!result.isValid) {
+      setErrors(result.errors);
+      return;
+    }
+
+    setErrors({});
+    Keyboard.dismiss();
     router.replace("/home");
   };
 
@@ -59,7 +87,7 @@ export default function AuthScreen() {
           <View style={styles.switchContainer}>
             <TouchableOpacity
               style={[styles.switchButton, isLogin && styles.activeSwitch]}
-              onPress={() => setIsLogin(true)}
+              onPress={() => switchMode(true)}
             >
               <Text
                 style={[styles.switchText, isLogin && styles.activeSwitchText]}
@@ -70,7 +98,7 @@ export default function AuthScreen() {
 
             <TouchableOpacity
               style={[styles.switchButton, !isLogin && styles.activeSwitch]}
-              onPress={() => setIsLogin(false)}
+              onPress={() => switchMode(false)}
             >
               <Text
                 style={[styles.switchText, !isLogin && styles.activeSwitchText]}
@@ -84,42 +112,63 @@ export default function AuthScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Full Name</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, errors.name && styles.inputError]}
                 placeholder="Enter your full name"
                 placeholderTextColor="#94A3B8"
                 value={name}
-                onChangeText={setName}
+                onChangeText={(value) => {
+                  setName(value);
+                  clearFieldError("name");
+                }}
                 returnKeyType="next"
               />
+              {errors.name ? (
+                <Text style={styles.errorText}>{errors.name}</Text>
+              ) : null}
             </View>
           )}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Email Address</Text>
             <TextInput
-              style={styles.input}
-              placeholder="Enter your university email"
+              style={[styles.input, errors.email && styles.inputError]}
+              placeholder="Enter your @pucit.edu.pk email"
               placeholderTextColor="#94A3B8"
               keyboardType="email-address"
               autoCapitalize="none"
+              autoCorrect={false}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => {
+                setEmail(value);
+                clearFieldError("email");
+              }}
               returnKeyType="next"
             />
+            {errors.email ? (
+              <Text style={styles.errorText}>{errors.email}</Text>
+            ) : null}
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Password</Text>
             <TextInput
-              style={styles.input}
-              placeholder="Enter your password"
+              style={[styles.input, errors.password && styles.inputError]}
+              placeholder={
+                isLogin ? "Enter your password" : "Create a password (min. 6 chars)"
+              }
               placeholderTextColor="#94A3B8"
               secureTextEntry
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(value) => {
+                setPassword(value);
+                clearFieldError("password");
+              }}
               returnKeyType="done"
               onSubmitEditing={handleSubmit}
             />
+            {errors.password ? (
+              <Text style={styles.errorText}>{errors.password}</Text>
+            ) : null}
           </View>
 
           <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
@@ -135,7 +184,7 @@ export default function AuthScreen() {
                 : "Already have an account? "}
             </Text>
 
-            <TouchableOpacity onPress={() => setIsLogin(!isLogin)}>
+            <TouchableOpacity onPress={() => switchMode(!isLogin)}>
               <Text style={styles.footerLink}>
                 {isLogin ? "Sign Up" : "Login"}
               </Text>
@@ -253,6 +302,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#172554",
     backgroundColor: "#FFFFFF",
+  },
+  inputError: {
+    borderColor: "#DC2626",
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 12,
+    marginTop: 6,
   },
   submitButton: {
     backgroundColor: "#1E3A8A",
