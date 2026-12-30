@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 import AuthScreen from '../components/auth-screen';
 import SplashScreen from '../components/splash-screen';
 

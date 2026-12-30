@@ -14,16 +14,9 @@ import {
   Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import options from '../data/options.json';
 
-const categories = ['ID Card', 'Wallet', 'Keys', 'Phone', 'Bag', 'Other'];
-
-const locations = [
-  'Library',
-  'Cafeteria',
-  'Main Gate',
-  'Classrooms',
-  'Other',
-];
+const { categories, locations } = options;
 
 const validateDate = (value) => {
   const match = value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);

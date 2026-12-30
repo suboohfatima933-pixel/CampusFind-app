@@ -11,6 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
+import { getCategoryIcon } from '../utils/item-helpers';
 
 export default function MyReportsScreen() {
   const router = useRouter();
@@ -46,6 +47,7 @@ export default function MyReportsScreen() {
     router.push({
       pathname: '/report-details',
       params: {
+        id: report.id,
         name: report.name,
         category: report.category,
         location: report.location,
@@ -111,15 +113,7 @@ export default function MyReportsScreen() {
                 <View style={styles.cardTopRow}>
                   <View style={styles.itemIcon}>
                     <Text style={styles.itemIconText}>
-                      {report.category === 'ID Card'
-                        ? 'ID'
-                        : report.category === 'Wallet'
-                          ? 'W'
-                          : report.category === 'Keys'
-                            ? 'K'
-                            : report.category === 'Phone'
-                              ? 'P'
-                              : 'B'}
+                      {getCategoryIcon(report.category)}
                     </Text>
                   </View>
 

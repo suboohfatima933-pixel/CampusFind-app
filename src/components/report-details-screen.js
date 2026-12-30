@@ -9,12 +9,14 @@ import {
   Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getCategoryIcon } from '../utils/item-helpers';
 
 export default function ReportDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
   const report = {
+    id: params.id || '',
     name: params.name || 'Unknown Item',
     category: params.category || 'Other',
     location: params.location || 'Not specified',
@@ -61,15 +63,7 @@ export default function ReportDetailsScreen() {
           <View style={styles.topRow}>
             <View style={styles.itemIcon}>
               <Text style={styles.itemIconText}>
-                {report.category === 'ID Card'
-                  ? 'ID'
-                  : report.category === 'Wallet'
-                    ? 'W'
-                    : report.category === 'Keys'
-                      ? 'K'
-                      : report.category === 'Phone'
-                        ? 'P'
-                        : 'B'}
+                {getCategoryIcon(report.category)}
               </Text>
             </View>
 

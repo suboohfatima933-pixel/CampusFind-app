@@ -8,14 +8,15 @@ import {
   ScrollView,
   FlatList,
   StyleSheet,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
+import options from '../data/options.json';
+import { getCategoryIcon } from '../utils/item-helpers';
 
-const categories = ['All', 'ID Card', 'Wallet', 'Keys', 'Phone', 'Bag', 'Other'];
-const locations = ['All', 'Library', 'Cafeteria', 'Main Gate', 'Classrooms'];
+const categories = ['All', ...options.categories];
+const locations = ['All', ...options.locations];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -58,6 +59,7 @@ export default function HomeScreen() {
     router.push({
       pathname: '/report-details',
       params: {
+        id: item.id,
         name: item.name,
         category: item.category,
         location: item.location,
@@ -79,15 +81,7 @@ export default function HomeScreen() {
       <View style={styles.cardTop}>
         <View style={styles.itemIcon}>
           <Text style={styles.itemIconText}>
-            {item.category === 'ID Card'
-              ? 'ID'
-              : item.category === 'Wallet'
-                ? 'W'
-                : item.category === 'Keys'
-                  ? 'K'
-                  : item.category === 'Phone'
-                    ? 'P'
-                    : 'B'}
+            {getCategoryIcon(item.category)}
           </Text>
         </View>
 
