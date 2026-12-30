@@ -11,7 +11,14 @@ export default function RootLayout() {
           screenOptions={{
             headerShown: false,
           }}
-        />
+        >
+          <Stack.Screen name="index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="home" options={{ animation: 'none' }} />
+          <Stack.Screen name="my-reports" options={{ animation: 'none' }} />
+          <Stack.Screen name="claims" options={{ animation: 'none' }} />
+          <Stack.Screen name="report-form" />
+          <Stack.Screen name="report-details" />
+        </Stack>
       </ReportsProvider>
     </SafeAreaProvider>
   );

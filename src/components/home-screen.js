@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
+import BottomNav from './bottom-nav';
 import options from '../data/options.json';
 import { getCategoryIcon } from '../utils/item-helpers';
 
@@ -245,43 +246,14 @@ export default function HomeScreen() {
       <TouchableOpacity
         style={[
           styles.addButton,
-          { bottom: 83 + insets.bottom },
+          { bottom: 82 + Math.max(insets.bottom, 6) },
         ]}
         onPress={() => router.push('/report-form')}
       >
         <Text style={styles.addButtonText}>+</Text>
       </TouchableOpacity>
 
-      <View
-        style={[
-          styles.bottomNavigation,
-          {
-            height: 68 + insets.bottom,
-            paddingBottom: Math.max(insets.bottom, 5),
-          },
-        ]}
-      >
-        <TouchableOpacity style={styles.navItem}>
-          <Text style={styles.navIconActive}>⌂</Text>
-          <Text style={styles.navTextActive}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/my-reports')}
-        >
-          <Text style={styles.navIcon}>▤</Text>
-          <Text style={styles.navText}>My Reports</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/claims')}
-        >
-          <Text style={styles.navIcon}>♧</Text>
-          <Text style={styles.navText}>Claims</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomNav activeRoute="home" />
     </View>
   );
 }
@@ -545,39 +517,5 @@ const styles = StyleSheet.create({
     fontSize: 34,
     fontWeight: '400',
     marginTop: -3,
-  },
-  bottomNavigation: {
-    height: 68,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingBottom: 5,
-  },
-  navItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-  },
-  navIcon: {
-    fontSize: 22,
-    color: '#94A3B8',
-  },
-  navIconActive: {
-    fontSize: 23,
-    color: '#1E3A8A',
-  },
-  navText: {
-    fontSize: 10,
-    color: '#94A3B8',
-    marginTop: 3,
-  },
-  navTextActive: {
-    fontSize: 10,
-    color: '#1E3A8A',
-    fontWeight: '700',
-    marginTop: 3,
   },
 });

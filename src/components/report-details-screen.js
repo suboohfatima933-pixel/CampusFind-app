@@ -30,6 +30,14 @@ export default function ReportDetailsScreen() {
   const showClaimButton =
     report.type === 'Found' && !report.isOwner;
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/home');
+    }
+  };
+
   const handleClaim = () => {
     Alert.alert(
       'Claim Item',
@@ -42,7 +50,7 @@ export default function ReportDetailsScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={handleBack}
         >
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>

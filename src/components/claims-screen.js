@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import BottomNav from './bottom-nav';
 
 const initialRequests = [
   {
@@ -174,35 +175,7 @@ export default function ClaimsScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 5) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.replace('/home')}
-        >
-          <Text style={styles.navIcon}>⌂</Text>
-          <Text style={styles.navText}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/my-reports')}
-        >
-          <Text style={styles.navIcon}>▤</Text>
-          <Text style={styles.navText}>My Reports</Text>
-        </TouchableOpacity>
-
-        <View style={styles.navItem}>
-          <Text style={[styles.navIcon, styles.activeNavIcon]}>♧</Text>
-          <Text style={[styles.navText, styles.activeNavText]}>
-            Claims
-          </Text>
-        </View>
-      </View>
+      <BottomNav activeRoute="claims" />
     </View>
   );
 }
@@ -394,37 +367,6 @@ const styles = StyleSheet.create({
   logoutButtonText: {
     color: '#B91C1C',
     fontSize: 13,
-    fontWeight: '800',
-  },
-  bottomNav: {
-    minHeight: 65,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingTop: 8,
-  },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navIcon: {
-    color: '#94A3B8',
-    fontSize: 22,
-  },
-  activeNavIcon: {
-    color: '#1E3A8A',
-  },
-  navText: {
-    color: '#94A3B8',
-    fontSize: 10,
-    marginTop: 3,
-  },
-  activeNavText: {
-    color: '#1E3A8A',
     fontWeight: '800',
   },
 });

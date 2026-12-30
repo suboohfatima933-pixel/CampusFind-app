@@ -11,6 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
+import BottomNav from './bottom-nav';
 import { getCategoryIcon } from '../utils/item-helpers';
 
 export default function MyReportsScreen() {
@@ -206,35 +207,7 @@ export default function MyReportsScreen() {
         )}
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 5) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.replace('/home')}
-        >
-          <Text style={styles.navIcon}>⌂</Text>
-          <Text style={styles.navText}>Home</Text>
-        </TouchableOpacity>
-
-        <View style={styles.navItem}>
-          <Text style={[styles.navIcon, styles.activeNavIcon]}>▤</Text>
-          <Text style={[styles.navText, styles.activeNavText]}>
-            My Reports
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push('/claims')}
-        >
-          <Text style={styles.navIcon}>♧</Text>
-          <Text style={styles.navText}>Claims</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomNav activeRoute="my-reports" />
     </View>
   );
 }
@@ -448,36 +421,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 8,
     textAlign: 'center',
-  },
-  bottomNav: {
-    minHeight: 65,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingTop: 8,
-  },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navIcon: {
-    color: '#94A3B8',
-    fontSize: 22,
-  },
-  activeNavIcon: {
-    color: '#1E3A8A',
-  },
-  navText: {
-    color: '#94A3B8',
-    fontSize: 10,
-    marginTop: 3,
-  },
-  activeNavText: {
-    color: '#1E3A8A',
-    fontWeight: '800',
   },
 });

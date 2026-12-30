@@ -89,9 +89,17 @@ export default function ReportForm() {
     setSuccessVisible(true);
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/home');
+    }
+  };
+
   const handleDone = () => {
     setSuccessVisible(false);
-    router.back();
+    handleBack();
   };
 
   const renderOptions = (items, selected, onSelect) => (
@@ -131,7 +139,7 @@ export default function ReportForm() {
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => router.back()}
+            onPress={handleBack}
           >
             <Text style={styles.backText}>‹</Text>
           </TouchableOpacity>
