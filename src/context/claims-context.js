@@ -9,10 +9,18 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './auth-context';
 import { useReports } from './reports-context';
 import { formatDisplayDate } from '../utils/item-helpers';
+import {
+  getSignedImageUrls,
+  removeStorageImage,
+  uploadImageToStorage,
+} from '../utils/image-helpers';
 
 const ClaimsContext = createContext(null);
 
-const mapClaimRow = (row, currentUserId) => ({
+const CLAIM_SELECT_FIELDS =
+  'id, report_id, report_owner_id, claimant_id, claimant_name, claimant_email, description, status, image_path, created_at, reports(id, name, category, location, report_date, type, status, image_path)';
+
+const mapClaimRow = (row, currentUserId, signedUrls = {}) => ({
   id: row.id,
   reportId: row.report_id,
   reportOwnerId: row.report_owner_id,
@@ -21,12 +29,18 @@ const mapClaimRow = (row, currentUserId) => ({
   claimantEmail: row.claimant_email || '',
   description: row.description,
   status: row.status,
+  imagePath: row.image_path || null,
+  imageUrl: row.image_path ? signedUrls[row.image_path] || '' : '',
   createdAt: row.created_at,
   date: formatDisplayDate(row.created_at),
   itemName: row.reports?.name || 'Found Item',
   itemCategory: row.reports?.category || 'Other',
   itemLocation: row.reports?.location || 'Campus',
   itemStatus: row.reports?.status || 'Open',
+  itemImagePath: row.reports?.image_path || null,
+  itemImageUrl: row.reports?.image_path
+    ? signedUrls[row.reports.image_path] || ''
+    : '',
   isIncoming: Boolean(currentUserId && row.report_owner_id === currentUserId),
   isMine: Boolean(currentUserId && row.claimant_id === currentUserId),
 });
@@ -37,6 +51,13 @@ const formatClaimsError = (error, fallbackMessage) => {
 
   if (error?.code === '23505') {
     return 'You have already submitted a claim request for this item.';
+  }
+
+  if (
+    error?.code === '42703' ||
+    normalized.includes('image_path')
+  ) {
+    return 'Database migration required: please run supabase/migrations/001_images_and_contact_security.sql in your Supabase SQL Editor.';
   }
 
   if (
@@ -75,9 +96,7 @@ export function ClaimsProvider({ children }) {
     try {
       const { data, error: queryError } = await supabase
         .from('claims')
-        .select(
-          '*, reports(id, name, category, location, report_date, type, status)'
-        )
+        .select(CLAIM_SELECT_FIELDS)
         .order('created_at', { ascending: false });
 
       if (queryError) {
@@ -90,7 +109,22 @@ export function ClaimsProvider({ children }) {
         return;
       }
 
-      setClaims((data || []).map((row) => mapClaimRow(row, user.id)));
+      const rows = data || [];
+      const paths = [];
+      rows.forEach((row) => {
+        if (row.image_path) {
+          paths.push(row.image_path);
+        }
+        if (row.reports?.image_path) {
+          paths.push(row.reports.image_path);
+        }
+      });
+
+      const signedUrls = await getSignedImageUrls(paths);
+
+      setClaims(
+        rows.map((row) => mapClaimRow(row, user.id, signedUrls))
+      );
     } catch (err) {
       setError(
         formatClaimsError(
@@ -107,7 +141,7 @@ export function ClaimsProvider({ children }) {
     fetchClaims();
   }, [fetchClaims]);
 
-  const submitClaim = async ({ report, description }) => {
+  const submitClaim = async ({ report, description, image }) => {
     if (!supabase) {
       return { error: 'Supabase is not configured. Check your .env file.' };
     }
@@ -138,6 +172,22 @@ export function ClaimsProvider({ children }) {
       };
     }
 
+    let uploadedImagePath = null;
+
+    if (image) {
+      const uploadResult = await uploadImageToStorage({
+        folder: 'claims',
+        userId: user.id,
+        image,
+      });
+
+      if (uploadResult.error) {
+        return { error: uploadResult.error };
+      }
+
+      uploadedImagePath = uploadResult.path;
+    }
+
     try {
       const { data, error: insertError } = await supabase
         .from('claims')
@@ -149,13 +199,15 @@ export function ClaimsProvider({ children }) {
           claimant_email: user.email,
           description: String(description).trim(),
           status: 'Pending',
+          image_path: uploadedImagePath,
         })
-        .select(
-          '*, reports(id, name, category, location, report_date, type, status)'
-        )
+        .select(CLAIM_SELECT_FIELDS)
         .single();
 
       if (insertError) {
+        if (uploadedImagePath) {
+          await removeStorageImage(uploadedImagePath);
+        }
         return {
           error: formatClaimsError(
             insertError,
@@ -164,10 +216,19 @@ export function ClaimsProvider({ children }) {
         };
       }
 
-      const mapped = mapClaimRow(data, user.id);
+      const pathsToSign = [
+        data.image_path,
+        data.reports?.image_path,
+      ].filter(Boolean);
+      const signedUrls = await getSignedImageUrls(pathsToSign);
+
+      const mapped = mapClaimRow(data, user.id, signedUrls);
       setClaims((current) => [mapped, ...current]);
       return { claim: mapped, error: null };
     } catch (err) {
+      if (uploadedImagePath) {
+        await removeStorageImage(uploadedImagePath);
+      }
       return {
         error: formatClaimsError(
           err,
@@ -176,6 +237,60 @@ export function ClaimsProvider({ children }) {
       };
     }
   };
+
+  const fetchPosterContact = useCallback(
+    async (reportId) => {
+      if (!supabase || !user?.id || !reportId) {
+        return { contact: null, error: '' };
+      }
+
+      try {
+        const { data, error: rpcError } = await supabase.rpc(
+          'get_report_owner_contact',
+          { p_report_id: reportId }
+        );
+
+        if (rpcError) {
+          const message = String(rpcError.message || '').toLowerCase();
+          if (
+            rpcError.code === '42883' ||
+            message.includes('get_report_owner_contact') ||
+            message.includes('schema cache')
+          ) {
+            return {
+              contact: null,
+              error:
+                'Poster contact lookup requires running supabase/migrations/001_images_and_contact_security.sql in Supabase.',
+            };
+          }
+          return {
+            contact: null,
+            error: 'Could not load poster contact details right now.',
+          };
+        }
+
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!row?.owner_email) {
+          return { contact: null, error: '' };
+        }
+
+        return {
+          contact: {
+            reportId: row.report_id,
+            ownerName: row.owner_name || 'Item Finder',
+            ownerEmail: row.owner_email,
+          },
+          error: '',
+        };
+      } catch {
+        return {
+          contact: null,
+          error: 'Could not load poster contact details right now.',
+        };
+      }
+    },
+    [user?.id]
+  );
 
   const decideClaim = async (claimId, decision) => {
     if (!supabase || !user?.id) {
@@ -206,9 +321,7 @@ export function ClaimsProvider({ children }) {
         .eq('id', claimId)
         .eq('report_owner_id', user.id)
         .eq('status', 'Pending')
-        .select(
-          '*, reports(id, name, category, location, report_date, type, status)'
-        )
+        .select(CLAIM_SELECT_FIELDS)
         .single();
 
       if (updateError) {
@@ -220,7 +333,15 @@ export function ClaimsProvider({ children }) {
         };
       }
 
-      const mapped = mapClaimRow(data, user.id);
+      const signedUrls = {};
+      if (targetClaim.imagePath && targetClaim.imageUrl) {
+        signedUrls[targetClaim.imagePath] = targetClaim.imageUrl;
+      }
+      if (targetClaim.itemImagePath && targetClaim.itemImageUrl) {
+        signedUrls[targetClaim.itemImagePath] = targetClaim.itemImageUrl;
+      }
+
+      const mapped = mapClaimRow(data, user.id, signedUrls);
 
       if (decision === 'Approved') {
         const warnings = [];
@@ -234,13 +355,17 @@ export function ClaimsProvider({ children }) {
           .neq('id', claimId);
 
         if (rejectOthersError) {
-          warnings.push('Other pending claims for this item could not be updated automatically.');
+          warnings.push(
+            'Other pending claims for this item could not be updated automatically.'
+          );
         }
 
         const reportResult = await markReturned(targetClaim.reportId);
         const reportMarkedReturned = !reportResult?.error;
         if (!reportMarkedReturned) {
-          warnings.push('The report could not be marked as Returned automatically.');
+          warnings.push(
+            'The report could not be marked as Returned automatically.'
+          );
         }
 
         setClaims((current) =>
@@ -298,6 +423,7 @@ export function ClaimsProvider({ children }) {
         error,
         refreshClaims: fetchClaims,
         submitClaim,
+        fetchPosterContact,
         decideClaim,
       }}
     >

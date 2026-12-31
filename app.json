@@ -29,7 +29,15 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#1E3A8A"
+          "backgroundColor": "#0F4C4C"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "CampusFind accesses your photo library so you can optionally attach item pictures to reports and claims.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ]
     ],

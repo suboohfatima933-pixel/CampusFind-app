@@ -8,14 +8,21 @@ import React, {
 import { supabase } from '../lib/supabase';
 import { useAuth } from './auth-context';
 import { formatDisplayDate, toIsoDate } from '../utils/item-helpers';
+import {
+  getSignedImageUrls,
+  removeStorageImage,
+  uploadImageToStorage,
+} from '../utils/image-helpers';
 
 const ReportsContext = createContext(null);
 
-const mapReportRow = (row, currentUserId) => ({
+const REPORT_PUBLIC_COLUMNS =
+  'id, user_id, owner_name, name, description, category, location, type, report_date, status, image_path, created_at';
+
+const mapReportRow = (row, currentUserId, imageUrl = '') => ({
   id: row.id,
   userId: row.user_id,
   ownerName: row.owner_name || 'Student',
-  ownerEmail: row.owner_email || '',
   name: row.name,
   category: row.category,
   location: row.location,
@@ -24,6 +31,8 @@ const mapReportRow = (row, currentUserId) => ({
   type: row.type,
   description: row.description,
   status: row.status,
+  imagePath: row.image_path || null,
+  imageUrl: imageUrl || '',
   createdAt: row.created_at,
   isOwner: Boolean(currentUserId && row.user_id === currentUserId),
 });
@@ -31,6 +40,13 @@ const mapReportRow = (row, currentUserId) => ({
 const formatReportsError = (error, fallbackMessage) => {
   const message = error?.message || fallbackMessage;
   const normalized = message.toLowerCase();
+
+  if (
+    error?.code === '42703' ||
+    normalized.includes('image_path')
+  ) {
+    return 'Database migration required: please run supabase/migrations/001_images_and_contact_security.sql in your Supabase SQL Editor.';
+  }
 
   if (
     error?.code === '42P01' ||
@@ -67,7 +83,7 @@ export function ReportsProvider({ children }) {
     try {
       const { data, error: queryError } = await supabase
         .from('reports')
-        .select('*')
+        .select(REPORT_PUBLIC_COLUMNS)
         .order('created_at', { ascending: false });
 
       if (queryError) {
@@ -80,7 +96,15 @@ export function ReportsProvider({ children }) {
         return;
       }
 
-      setReports((data || []).map((row) => mapReportRow(row, user.id)));
+      const rows = data || [];
+      const imagePaths = rows.map((row) => row.image_path).filter(Boolean);
+      const signedUrls = await getSignedImageUrls(imagePaths);
+
+      setReports(
+        rows.map((row) =>
+          mapReportRow(row, user.id, row.image_path ? signedUrls[row.image_path] : '')
+        )
+      );
     } catch (err) {
       setError(
         formatReportsError(
@@ -104,6 +128,7 @@ export function ReportsProvider({ children }) {
     category,
     location,
     date,
+    image,
   }) => {
     if (!supabase) {
       return { error: 'Supabase is not configured. Check your .env file.' };
@@ -116,6 +141,22 @@ export function ReportsProvider({ children }) {
     const isoDate = toIsoDate(date);
     if (!isoDate) {
       return { error: 'Please enter a valid report date.' };
+    }
+
+    let uploadedImagePath = null;
+
+    if (image) {
+      const uploadResult = await uploadImageToStorage({
+        folder: 'reports',
+        userId: user.id,
+        image,
+      });
+
+      if (uploadResult.error) {
+        return { error: uploadResult.error };
+      }
+
+      uploadedImagePath = uploadResult.path;
     }
 
     try {
@@ -132,11 +173,15 @@ export function ReportsProvider({ children }) {
           location,
           report_date: isoDate,
           status: 'Open',
+          image_path: uploadedImagePath,
         })
-        .select('*')
+        .select(REPORT_PUBLIC_COLUMNS)
         .single();
 
       if (insertError) {
+        if (uploadedImagePath) {
+          await removeStorageImage(uploadedImagePath);
+        }
         return {
           error: formatReportsError(
             insertError,
@@ -145,10 +190,19 @@ export function ReportsProvider({ children }) {
         };
       }
 
-      const mapped = mapReportRow(data, user.id);
+      let signedUrl = '';
+      if (data.image_path) {
+        const urls = await getSignedImageUrls([data.image_path]);
+        signedUrl = urls[data.image_path] || '';
+      }
+
+      const mapped = mapReportRow(data, user.id, signedUrl);
       setReports((current) => [mapped, ...current]);
       return { report: mapped, error: null };
     } catch (err) {
+      if (uploadedImagePath) {
+        await removeStorageImage(uploadedImagePath);
+      }
       return {
         error: formatReportsError(
           err,
@@ -169,7 +223,7 @@ export function ReportsProvider({ children }) {
         .update({ status: 'Returned' })
         .eq('id', id)
         .eq('user_id', user.id)
-        .select('*')
+        .select(REPORT_PUBLIC_COLUMNS)
         .single();
 
       if (updateError) {
@@ -181,7 +235,14 @@ export function ReportsProvider({ children }) {
         };
       }
 
-      const mapped = mapReportRow(data, user.id);
+      const existing = reports.find((item) => item.id === id);
+      let signedUrl = existing?.imageUrl || '';
+      if (data.image_path && !signedUrl) {
+        const urls = await getSignedImageUrls([data.image_path]);
+        signedUrl = urls[data.image_path] || '';
+      }
+
+      const mapped = mapReportRow(data, user.id, signedUrl);
       setReports((currentReports) =>
         currentReports.map((report) =>
           report.id === id ? mapped : report
@@ -203,6 +264,8 @@ export function ReportsProvider({ children }) {
       return { error: 'Please log in to delete this report.' };
     }
 
+    const targetReport = reports.find((report) => report.id === id);
+
     try {
       const { error: deleteError } = await supabase
         .from('reports')
@@ -217,6 +280,10 @@ export function ReportsProvider({ children }) {
             'Could not delete report. Please try again.'
           ),
         };
+      }
+
+      if (targetReport?.imagePath) {
+        await removeStorageImage(targetReport.imagePath);
       }
 
       setReports((currentReports) =>
