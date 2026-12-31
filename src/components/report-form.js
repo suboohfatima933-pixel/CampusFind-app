@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
@@ -14,6 +15,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReports } from '../context/reports-context';
 import options from '../data/options.json';
 import { validateReportForm } from '../utils/validation';
 
@@ -22,6 +24,7 @@ const { categories, locations } = options;
 export default function ReportForm() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { addReport } = useReports();
 
   const [type, setType] = useState('Lost');
   const [itemName, setItemName] = useState('');
@@ -30,9 +33,12 @@ export default function ReportForm() {
   const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
 
   const clearFieldError = (field) => {
+    setSubmitError('');
     setErrors((current) => {
       if (!current[field]) {
         return current;
@@ -43,7 +49,11 @@ export default function ReportForm() {
     });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (submitting) {
+      return;
+    }
+
     const result = validateReportForm({
       itemName,
       description,
@@ -54,12 +64,34 @@ export default function ReportForm() {
 
     if (!result.isValid) {
       setErrors(result.errors);
+      setSubmitError('');
       return;
     }
 
     setErrors({});
+    setSubmitError('');
     Keyboard.dismiss();
-    setSuccessVisible(true);
+    setSubmitting(true);
+
+    try {
+      const response = await addReport({
+        type,
+        name: itemName,
+        description,
+        category,
+        location,
+        date,
+      });
+
+      if (response.error) {
+        setSubmitError(response.error);
+        return;
+      }
+
+      setSuccessVisible(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleBack = () => {
@@ -228,12 +260,26 @@ export default function ReportForm() {
             <Text style={styles.errorText}>{errors.date}</Text>
           ) : null}
 
+          {submitError ? (
+            <View style={styles.submitErrorBanner}>
+              <Text style={styles.submitErrorText}>{submitError}</Text>
+            </View>
+          ) : null}
+
           <TouchableOpacity
-            style={styles.submitButton}
+            style={[
+              styles.submitButton,
+              submitting && styles.submitButtonDisabled,
+            ]}
             onPress={handleSubmit}
+            disabled={submitting}
             activeOpacity={0.85}
           >
-            <Text style={styles.submitButtonText}>Submit Report</Text>
+            {submitting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitButtonText}>Submit Report</Text>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -257,12 +303,14 @@ export default function ReportForm() {
 
             <Text style={styles.successTitle}>
               {type === 'Lost'
-                ? 'Lost Report Validated'
-                : 'Found Report Validated'}
+                ? 'Lost Item Report Submitted!'
+                : 'Found Item Report Submitted!'}
             </Text>
 
             <Text style={styles.successMessage}>
-              All required fields are valid. Backend saving will be connected when Supabase integration is added.
+              {type === 'Lost'
+                ? 'Your lost item report has been saved and is now visible on Home.'
+                : 'Thank you for reporting this found item. Your report has been saved and is now visible on Home.'}
             </Text>
 
             <TouchableOpacity
@@ -423,13 +471,30 @@ const styles = StyleSheet.create({
   selectedOptionText: {
     color: '#1E3A8A',
   },
+  submitErrorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 18,
+  },
+  submitErrorText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    lineHeight: 18,
+  },
   submitButton: {
     backgroundColor: '#1E3A8A',
     minHeight: 54,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 28,
+    marginTop: 22,
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
   submitButtonText: {
     color: '#FFFFFF',

@@ -1,88 +1,249 @@
-
-import React, { createContext, useContext, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from './auth-context';
+import { formatDisplayDate, toIsoDate } from '../utils/item-helpers';
 
 const ReportsContext = createContext(null);
 
-const initialReports = [
-  {
-    id: '1',
-    name: 'Student ID Card',
-    category: 'ID Card',
-    location: 'Library',
-    date: 'Dec 04, 2026',
-    type: 'Lost',
-    description: 'Blue university student ID card.',
-    status: 'Open',
-    isOwner: true,
-  },
-  {
-    id: '2',
-    name: 'Black Wallet',
-    category: 'Wallet',
-    location: 'Cafeteria',
-    date: 'Dec 03, 2026',
-    type: 'Found',
-    description: 'Black leather wallet found near the cafeteria.',
-    status: 'Open',
-    isOwner: false,
-  },
-  {
-    id: '3',
-    name: 'Car Keys',
-    category: 'Keys',
-    location: 'Main Gate',
-    date: 'Dec 02, 2026',
-    type: 'Lost',
-    description: 'A set of car keys with a small keychain.',
-    status: 'Open',
-    isOwner: true,
-  },
-  {
-    id: '4',
-    name: 'Samsung Phone',
-    category: 'Phone',
-    location: 'Classrooms',
-    date: 'Dec 01, 2026',
-    type: 'Found',
-    description: 'Samsung phone found in a classroom.',
-    status: 'Open',
-    isOwner: false,
-  },
-  {
-    id: '5',
-    name: 'Black Backpack',
-    category: 'Bag',
-    location: 'Library',
-    date: 'Nov 30, 2026',
-    type: 'Lost',
-    description: 'Black backpack containing notebooks.',
-    status: 'Returned',
-    isOwner: true,
-  },
-];
+const mapReportRow = (row, currentUserId) => ({
+  id: row.id,
+  userId: row.user_id,
+  ownerName: row.owner_name || 'Student',
+  ownerEmail: row.owner_email || '',
+  name: row.name,
+  category: row.category,
+  location: row.location,
+  date: formatDisplayDate(row.report_date || row.created_at),
+  reportDate: row.report_date,
+  type: row.type,
+  description: row.description,
+  status: row.status,
+  createdAt: row.created_at,
+  isOwner: Boolean(currentUserId && row.user_id === currentUserId),
+});
+
+const formatReportsError = (error, fallbackMessage) => {
+  const message = error?.message || fallbackMessage;
+  const normalized = message.toLowerCase();
+
+  if (
+    error?.code === '42P01' ||
+    normalized.includes('could not find the table') ||
+    normalized.includes('schema cache')
+  ) {
+    return 'Database tables are not set up yet. Please run supabase/schema.sql in your Supabase SQL Editor.';
+  }
+
+  if (normalized.includes('network') || normalized.includes('fetch')) {
+    return 'Could not load reports. Check your internet connection.';
+  }
+
+  return message;
+};
 
 export function ReportsProvider({ children }) {
-  const [reports, setReports] = useState(initialReports);
+  const { user } = useAuth();
+  const [reports, setReports] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const markReturned = (id) => {
-    setReports((currentReports) =>
-      currentReports.map((report) =>
-        report.id === id
-          ? { ...report, status: 'Returned' }
-          : report
-      )
-    );
+  const fetchReports = useCallback(async () => {
+    if (!supabase || !user?.id) {
+      setReports([]);
+      setError('');
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError('');
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from('reports')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (queryError) {
+        setError(
+          formatReportsError(
+            queryError,
+            'Could not load reports. Check your internet connection.'
+          )
+        );
+        return;
+      }
+
+      setReports((data || []).map((row) => mapReportRow(row, user.id)));
+    } catch (err) {
+      setError(
+        formatReportsError(
+          err,
+          'Could not load reports. Check your internet connection.'
+        )
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    fetchReports();
+  }, [fetchReports]);
+
+  const addReport = async ({
+    type,
+    name,
+    description,
+    category,
+    location,
+    date,
+  }) => {
+    if (!supabase) {
+      return { error: 'Supabase is not configured. Check your .env file.' };
+    }
+
+    if (!user?.id) {
+      return { error: 'Please log in before submitting a report.' };
+    }
+
+    const isoDate = toIsoDate(date);
+    if (!isoDate) {
+      return { error: 'Please enter a valid report date.' };
+    }
+
+    try {
+      const { data, error: insertError } = await supabase
+        .from('reports')
+        .insert({
+          user_id: user.id,
+          owner_name: user.fullName,
+          owner_email: user.email,
+          type,
+          name: String(name).trim(),
+          description: String(description).trim(),
+          category,
+          location,
+          report_date: isoDate,
+          status: 'Open',
+        })
+        .select('*')
+        .single();
+
+      if (insertError) {
+        return {
+          error: formatReportsError(
+            insertError,
+            'Could not submit report. Please try again.'
+          ),
+        };
+      }
+
+      const mapped = mapReportRow(data, user.id);
+      setReports((current) => [mapped, ...current]);
+      return { report: mapped, error: null };
+    } catch (err) {
+      return {
+        error: formatReportsError(
+          err,
+          'Could not submit report. Check your internet connection.'
+        ),
+      };
+    }
   };
 
-  const deleteReport = (id) => {
-    setReports((currentReports) =>
-      currentReports.filter((report) => report.id !== id)
-    );
+  const markReturned = async (id) => {
+    if (!supabase || !user?.id) {
+      return { error: 'Please log in to update this report.' };
+    }
+
+    try {
+      const { data, error: updateError } = await supabase
+        .from('reports')
+        .update({ status: 'Returned' })
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .select('*')
+        .single();
+
+      if (updateError) {
+        return {
+          error: formatReportsError(
+            updateError,
+            'Could not update report status. Please try again.'
+          ),
+        };
+      }
+
+      const mapped = mapReportRow(data, user.id);
+      setReports((currentReports) =>
+        currentReports.map((report) =>
+          report.id === id ? mapped : report
+        )
+      );
+      return { report: mapped, error: null };
+    } catch (err) {
+      return {
+        error: formatReportsError(
+          err,
+          'Could not update report status. Check your internet connection.'
+        ),
+      };
+    }
+  };
+
+  const deleteReport = async (id) => {
+    if (!supabase || !user?.id) {
+      return { error: 'Please log in to delete this report.' };
+    }
+
+    try {
+      const { error: deleteError } = await supabase
+        .from('reports')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id);
+
+      if (deleteError) {
+        return {
+          error: formatReportsError(
+            deleteError,
+            'Could not delete report. Please try again.'
+          ),
+        };
+      }
+
+      setReports((currentReports) =>
+        currentReports.filter((report) => report.id !== id)
+      );
+      return { error: null };
+    } catch (err) {
+      return {
+        error: formatReportsError(
+          err,
+          'Could not delete report. Check your internet connection.'
+        ),
+      };
+    }
   };
 
   return (
     <ReportsContext.Provider
-      value={{ reports, markReturned, deleteReport }}
+      value={{
+        reports,
+        isLoading,
+        error,
+        refreshReports: fetchReports,
+        addReport,
+        markReturned,
+        deleteReport,
+      }}
     >
       {children}
     </ReportsContext.Provider>
