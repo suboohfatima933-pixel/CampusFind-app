@@ -1,6 +1,6 @@
-
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TouchableOpacity,
@@ -10,27 +10,39 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReports } from '../context/reports-context';
 import { getCategoryIcon } from '../utils/item-helpers';
 
 export default function ReportDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
+  const { reports, isLoading, markReturned, deleteReport } = useReports();
 
-  const report = {
-    id: params.id || '',
-    name: params.name || 'Unknown Item',
-    category: params.category || 'Other',
-    location: params.location || 'Not specified',
-    date: params.date || 'Not specified',
-    type: params.type || 'Lost',
-    description: params.description || 'No description available.',
-    status: params.status || 'Open',
-    isOwner: params.isOwner === 'true',
-  };
+  const [busyAction, setBusyAction] = useState('');
 
-  const showClaimButton =
-    report.type === 'Found' && !report.isOwner;
+  const reportId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const liveReport = reportId
+    ? reports.find((item) => item.id === reportId)
+    : null;
+
+  const hasFallbackParams = Boolean(params.name);
+  const report =
+    liveReport ||
+    (!reportId && hasFallbackParams
+      ? {
+          id: '',
+          name: params.name || 'Unknown Item',
+          category: params.category || 'Other',
+          location: params.location || 'Not specified',
+          date: params.date || 'Not specified',
+          type: params.type || 'Lost',
+          description: params.description || 'No description available.',
+          status: params.status || 'Open',
+          ownerName: 'Student',
+          isOwner: params.isOwner === 'true',
+        }
+      : null);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -40,12 +52,84 @@ export default function ReportDetailsScreen() {
     }
   };
 
+  const handleMarkReturned = () => {
+    if (!report?.id || busyAction) {
+      return;
+    }
+
+    Alert.alert(
+      'Mark as Returned',
+      `Mark "${report.name}" as returned?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Mark Returned',
+          onPress: async () => {
+            setBusyAction('return');
+            try {
+              const response = await markReturned(report.id);
+              if (response?.error) {
+                Alert.alert('Update Failed', response.error);
+              }
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDelete = () => {
+    if (!report?.id || busyAction) {
+      return;
+    }
+
+    Alert.alert(
+      'Delete Report',
+      `Are you sure you want to delete "${report.name}"?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setBusyAction('delete');
+            try {
+              const response = await deleteReport(report.id);
+              if (response?.error) {
+                Alert.alert('Delete Failed', response.error);
+                return;
+              }
+              handleBack();
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleClaim = () => {
     Alert.alert(
       'Claim Item',
-      'Claim request functionality will be connected next.'
+      'Claim request submission will be connected in the next milestone.'
     );
   };
+
+  const showClaimButton = Boolean(
+    report &&
+      report.type === 'Found' &&
+      !report.isOwner &&
+      report.status === 'Open'
+  );
 
   return (
     <View style={styles.container}>
@@ -72,105 +156,193 @@ export default function ReportDetailsScreen() {
           { paddingBottom: Math.max(insets.bottom + 24, 35) },
         ]}
       >
-        <View style={styles.mainCard}>
-          <View style={styles.topRow}>
-            <View style={styles.itemIcon}>
-              <Text style={styles.itemIconText}>
-                {getCategoryIcon(report.category)}
+        {isLoading && !report ? (
+          <View style={styles.stateCard}>
+            <ActivityIndicator size="large" color="#1E3A8A" />
+            <Text style={styles.stateText}>Loading report details...</Text>
+          </View>
+        ) : !report ? (
+          <View style={styles.stateCard}>
+            <Text style={styles.missingTitle}>Report Not Found</Text>
+            <Text style={styles.missingText}>
+              This report may have been deleted or is no longer available.
+            </Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={handleBack}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.primaryButtonText}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            <View style={styles.mainCard}>
+              <View style={styles.topRow}>
+                <View style={styles.itemIcon}>
+                  <Text style={styles.itemIconText}>
+                    {getCategoryIcon(report.category)}
+                  </Text>
+                </View>
+
+                <View style={styles.badges}>
+                  <View
+                    style={[
+                      styles.typeBadge,
+                      report.type === 'Lost'
+                        ? styles.lostBadge
+                        : styles.foundBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.typeText,
+                        report.type === 'Lost'
+                          ? styles.lostText
+                          : styles.foundText,
+                      ]}
+                    >
+                      {report.type}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      report.status === 'Returned'
+                        ? styles.returnedBadge
+                        : styles.openBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        report.status === 'Returned'
+                          ? styles.returnedText
+                          : styles.openText,
+                      ]}
+                    >
+                      {report.status}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <Text style={styles.itemName}>{report.name}</Text>
+              <Text style={styles.categoryText}>{report.category}</Text>
+
+              <View style={styles.divider} />
+
+              <Text style={styles.sectionTitle}>Description</Text>
+              <Text style={styles.description}>
+                {report.description}
               </Text>
             </View>
 
-            <View style={styles.badges}>
-              <View
-                style={[
-                  styles.typeBadge,
-                  report.type === 'Lost'
-                    ? styles.lostBadge
-                    : styles.foundBadge,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.typeText,
-                    report.type === 'Lost'
-                      ? styles.lostText
-                      : styles.foundText,
-                  ]}
-                >
-                  {report.type}
-                </Text>
+            <View style={styles.infoCard}>
+              <Text style={styles.sectionTitle}>Report Information</Text>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Report Type</Text>
+                <Text style={styles.infoValue}>{report.type}</Text>
               </View>
 
-              <View
-                style={[
-                  styles.statusBadge,
-                  report.status === 'Returned'
-                    ? styles.returnedBadge
-                    : styles.openBadge,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusText,
-                    report.status === 'Returned'
-                      ? styles.returnedText
-                      : styles.openText,
-                  ]}
-                >
-                  {report.status}
-                </Text>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Category</Text>
+                <Text style={styles.infoValue}>{report.category}</Text>
               </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Location</Text>
+                <Text style={styles.infoValue}>{report.location}</Text>
+              </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Date</Text>
+                <Text style={styles.infoValue}>{report.date}</Text>
+              </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Status</Text>
+                <Text style={styles.infoValue}>{report.status}</Text>
+              </View>
+
+              {report.ownerName ? (
+                <View style={[styles.infoRow, styles.lastInfoRow]}>
+                  <Text style={styles.infoLabel}>Posted By</Text>
+                  <Text style={styles.infoValue}>
+                    {report.isOwner ? 'You' : report.ownerName}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          </View>
 
-          <Text style={styles.itemName}>{report.name}</Text>
-          <Text style={styles.categoryText}>{report.category}</Text>
+            {report.isOwner && report.id ? (
+              <View style={styles.ownerActions}>
+                {report.status === 'Open' ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.primaryButton,
+                      busyAction && styles.disabledButton,
+                    ]}
+                    onPress={handleMarkReturned}
+                    disabled={Boolean(busyAction)}
+                    activeOpacity={0.85}
+                  >
+                    {busyAction === 'return' ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryButtonText}>
+                        Mark Returned
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.returnedBanner}>
+                    <Text style={styles.returnedBannerText}>
+                      This item has been marked as returned.
+                    </Text>
+                  </View>
+                )}
 
-          <View style={styles.divider} />
+                <TouchableOpacity
+                  style={[
+                    styles.deleteButton,
+                    busyAction && styles.disabledButton,
+                  ]}
+                  onPress={handleDelete}
+                  disabled={Boolean(busyAction)}
+                  activeOpacity={0.85}
+                >
+                  {busyAction === 'delete' ? (
+                    <ActivityIndicator color="#B91C1C" />
+                  ) : (
+                    <Text style={styles.deleteButtonText}>Delete Report</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
-          <Text style={styles.sectionTitle}>Description</Text>
-          <Text style={styles.description}>
-            {report.description}
-          </Text>
-        </View>
+            {showClaimButton ? (
+              <TouchableOpacity
+                style={styles.claimButton}
+                onPress={handleClaim}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.claimButtonText}>Claim Item</Text>
+              </TouchableOpacity>
+            ) : null}
 
-        <View style={styles.infoCard}>
-          <Text style={styles.sectionTitle}>Report Information</Text>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Report Type</Text>
-            <Text style={styles.infoValue}>{report.type}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Category</Text>
-            <Text style={styles.infoValue}>{report.category}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Location</Text>
-            <Text style={styles.infoValue}>{report.location}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Date</Text>
-            <Text style={styles.infoValue}>{report.date}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Status</Text>
-            <Text style={styles.infoValue}>{report.status}</Text>
-          </View>
-        </View>
-
-        {showClaimButton && (
-          <TouchableOpacity
-            style={styles.claimButton}
-            onPress={handleClaim}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.claimButtonText}>Claim Item</Text>
-          </TouchableOpacity>
+            {!report.isOwner &&
+            report.type === 'Found' &&
+            report.status === 'Returned' ? (
+              <View style={styles.returnedBanner}>
+                <Text style={styles.returnedBannerText}>
+                  This found item has already been returned.
+                </Text>
+              </View>
+            ) : null}
+          </>
         )}
 
         <Text style={styles.footerText}>
@@ -226,6 +398,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 22,
     paddingBottom: 35,
+  },
+  stateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  stateText: {
+    color: '#64748B',
+    fontSize: 13,
+    marginTop: 12,
+  },
+  missingTitle: {
+    color: '#172554',
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  missingText: {
+    color: '#64748B',
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 20,
   },
   mainCard: {
     backgroundColor: '#FFFFFF',
@@ -341,6 +539,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
     gap: 12,
   },
+  lastInfoRow: {
+    borderBottomWidth: 0,
+  },
   infoLabel: {
     color: '#64748B',
     fontSize: 13,
@@ -351,6 +552,52 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
     textAlign: 'right',
+  },
+  ownerActions: {
+    marginTop: 20,
+    gap: 12,
+  },
+  primaryButton: {
+    backgroundColor: '#1E3A8A',
+    minHeight: 54,
+    paddingHorizontal: 24,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  deleteButton: {
+    backgroundColor: '#FEE2E2',
+    minHeight: 52,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deleteButtonText: {
+    color: '#B91C1C',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  disabledButton: {
+    opacity: 0.65,
+  },
+  returnedBanner: {
+    backgroundColor: '#DCFCE7',
+    borderRadius: 13,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  returnedBannerText: {
+    color: '#15803D',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   claimButton: {
     backgroundColor: '#1E3A8A',

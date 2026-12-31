@@ -1,10 +1,12 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   StyleSheet,
   Alert,
 } from 'react-native';
@@ -17,16 +19,55 @@ import { getCategoryIcon } from '../utils/item-helpers';
 export default function MyReportsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [busyReportId, setBusyReportId] = useState('');
 
   const {
     reports: allReports,
+    isLoading,
+    error,
+    refreshReports,
     markReturned,
     deleteReport,
   } = useReports();
 
   const reports = allReports.filter((report) => report.isOwner);
 
+  const handleMarkReturned = (id, name) => {
+    if (busyReportId) {
+      return;
+    }
+
+    Alert.alert(
+      'Mark as Returned',
+      `Mark "${name}" as returned?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Mark Returned',
+          onPress: async () => {
+            setBusyReportId(id);
+            try {
+              const response = await markReturned(id);
+              if (response?.error) {
+                Alert.alert('Update Failed', response.error);
+              }
+            } finally {
+              setBusyReportId('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleDelete = (id, name) => {
+    if (busyReportId) {
+      return;
+    }
+
     Alert.alert(
       'Delete Report',
       `Are you sure you want to delete "${name}"?`,
@@ -38,7 +79,17 @@ export default function MyReportsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => deleteReport(id),
+          onPress: async () => {
+            setBusyReportId(id);
+            try {
+              const response = await deleteReport(id);
+              if (response?.error) {
+                Alert.alert('Delete Failed', response.error);
+              }
+            } finally {
+              setBusyReportId('');
+            }
+          },
         },
       ]
     );
@@ -73,6 +124,14 @@ export default function MyReportsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading && allReports.length > 0}
+            onRefresh={refreshReports}
+            colors={['#1E3A8A']}
+            tintColor="#1E3A8A"
+          />
+        }
       >
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
@@ -97,7 +156,24 @@ export default function MyReportsScreen() {
 
         <Text style={styles.sectionTitle}>Your Reports</Text>
 
-        {reports.length === 0 ? (
+        {isLoading && allReports.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="large" color="#1E3A8A" />
+            <Text style={styles.emptyText}>Loading your reports...</Text>
+          </View>
+        ) : error && allReports.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Could not load reports</Text>
+            <Text style={styles.emptyText}>{error}</Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={refreshReports}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : reports.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No Reports Yet</Text>
             <Text style={styles.emptyText}>
@@ -105,8 +181,11 @@ export default function MyReportsScreen() {
             </Text>
           </View>
         ) : (
-          reports.map((report) => (
-            <View key={report.id} style={styles.reportCard}>
+          reports.map((report) => {
+            const isBusy = busyReportId === report.id;
+
+            return (
+              <View key={report.id} style={styles.reportCard}>
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => openReportDetails(report)}
@@ -178,13 +257,21 @@ export default function MyReportsScreen() {
               <View style={styles.actionRow}>
                 {report.status === 'Open' ? (
                   <TouchableOpacity
-                    style={styles.returnButton}
-                    onPress={() => markReturned(report.id)}
+                    style={[
+                      styles.returnButton,
+                      isBusy && styles.disabledButton,
+                    ]}
+                    onPress={() => handleMarkReturned(report.id, report.name)}
+                    disabled={Boolean(busyReportId)}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.returnButtonText}>
-                      Mark Returned
-                    </Text>
+                    {isBusy ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.returnButtonText}>
+                        Mark Returned
+                      </Text>
+                    )}
                   </TouchableOpacity>
                 ) : (
                   <View style={styles.completedLabel}>
@@ -195,15 +282,20 @@ export default function MyReportsScreen() {
                 )}
 
                 <TouchableOpacity
-                  style={styles.deleteButton}
+                  style={[
+                    styles.deleteButton,
+                    isBusy && styles.disabledButton,
+                  ]}
                   onPress={() => handleDelete(report.id, report.name)}
+                  disabled={Boolean(busyReportId)}
                   activeOpacity={0.85}
                 >
                   <Text style={styles.deleteButtonText}>Delete</Text>
                 </TouchableOpacity>
               </View>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
 
@@ -404,6 +496,21 @@ const styles = StyleSheet.create({
   },
   deleteButtonText: {
     color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  disabledButton: {
+    opacity: 0.65,
+  },
+  retryButton: {
+    marginTop: 14,
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
