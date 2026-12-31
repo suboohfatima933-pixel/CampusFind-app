@@ -1,25 +1,37 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  View,
-  Text,
-  TouchableOpacity,
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   ScrollView,
   StyleSheet,
-  Alert,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useClaims } from '../context/claims-context';
 import { useReports } from '../context/reports-context';
 import { getCategoryIcon } from '../utils/item-helpers';
+import { validateClaimDescription } from '../utils/validation';
 
 export default function ReportDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const { reports, isLoading, markReturned, deleteReport } = useReports();
+  const { claims, submitClaim } = useClaims();
 
   const [busyAction, setBusyAction] = useState('');
+  const [claimModalVisible, setClaimModalVisible] = useState(false);
+  const [claimDescription, setClaimDescription] = useState('');
+  const [claimError, setClaimError] = useState('');
+  const [submittingClaim, setSubmittingClaim] = useState(false);
 
   const reportId = Array.isArray(params.id) ? params.id[0] : params.id;
   const liveReport = reportId
@@ -117,18 +129,69 @@ export default function ReportDetailsScreen() {
     );
   };
 
-  const handleClaim = () => {
-    Alert.alert(
-      'Claim Item',
-      'Claim request submission will be connected in the next milestone.'
-    );
+  const existingClaim = report?.id
+    ? claims.find((claim) => claim.reportId === report.id && claim.isMine)
+    : null;
+
+  const openClaimModal = () => {
+    setClaimError('');
+    setClaimDescription('');
+    setClaimModalVisible(true);
+  };
+
+  const closeClaimModal = () => {
+    if (submittingClaim) {
+      return;
+    }
+    Keyboard.dismiss();
+    setClaimModalVisible(false);
+    setClaimError('');
+  };
+
+  const handleSubmitClaim = async () => {
+    if (submittingClaim || !report) {
+      return;
+    }
+
+    const validationError = validateClaimDescription(claimDescription);
+    if (validationError) {
+      setClaimError(validationError);
+      return;
+    }
+
+    setClaimError('');
+    Keyboard.dismiss();
+    setSubmittingClaim(true);
+
+    try {
+      const response = await submitClaim({
+        report,
+        description: claimDescription,
+      });
+
+      if (response.error) {
+        setClaimError(response.error);
+        return;
+      }
+
+      setClaimModalVisible(false);
+      setClaimDescription('');
+      Alert.alert(
+        'Claim Request Sent',
+        'Your claim request has been sent to the finder for review.'
+      );
+    } finally {
+      setSubmittingClaim(false);
+    }
   };
 
   const showClaimButton = Boolean(
     report &&
+      report.id &&
       report.type === 'Found' &&
       !report.isOwner &&
-      report.status === 'Open'
+      report.status === 'Open' &&
+      !existingClaim
   );
 
   return (
@@ -323,10 +386,50 @@ export default function ReportDetailsScreen() {
               </View>
             ) : null}
 
+            {existingClaim ? (
+              <View style={styles.myClaimCard}>
+                <View style={styles.myClaimHeader}>
+                  <Text style={styles.sectionTitleNoMargin}>
+                    Your Claim Request
+                  </Text>
+                  <View
+                    style={[
+                      styles.claimStatusBadge,
+                      existingClaim.status === 'Approved'
+                        ? styles.claimApprovedBadge
+                        : existingClaim.status === 'Rejected'
+                          ? styles.claimRejectedBadge
+                          : styles.claimPendingBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.claimStatusText,
+                        existingClaim.status === 'Approved'
+                          ? styles.claimApprovedText
+                          : existingClaim.status === 'Rejected'
+                            ? styles.claimRejectedText
+                            : styles.claimPendingText,
+                      ]}
+                    >
+                      {existingClaim.status}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.myClaimDescription}>
+                  {existingClaim.description}
+                </Text>
+                <Text style={styles.myClaimDate}>
+                  Submitted on {existingClaim.date}
+                </Text>
+              </View>
+            ) : null}
+
             {showClaimButton ? (
               <TouchableOpacity
                 style={styles.claimButton}
-                onPress={handleClaim}
+                onPress={openClaimModal}
                 activeOpacity={0.85}
               >
                 <Text style={styles.claimButtonText}>Claim Item</Text>
@@ -334,6 +437,7 @@ export default function ReportDetailsScreen() {
             ) : null}
 
             {!report.isOwner &&
+            !existingClaim &&
             report.type === 'Found' &&
             report.status === 'Returned' ? (
               <View style={styles.returnedBanner}>
@@ -349,6 +453,82 @@ export default function ReportDetailsScreen() {
           CampusFind · University Lost & Found
         </Text>
       </ScrollView>
+
+      <Modal
+        visible={claimModalVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeClaimModal}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Claim This Item</Text>
+            <Text style={styles.modalSubtitle}>
+              Describe a detail proving this item is yours (for example a mark,
+              sticker, or contents).
+            </Text>
+
+            <TextInput
+              style={[
+                styles.modalInput,
+                claimError ? styles.modalInputError : null,
+              ]}
+              placeholder="Write your ownership proof..."
+              placeholderTextColor="#94A3B8"
+              value={claimDescription}
+              onChangeText={(value) => {
+                setClaimDescription(value);
+                if (claimError) {
+                  setClaimError('');
+                }
+              }}
+              multiline
+              textAlignVertical="top"
+              maxLength={500}
+              editable={!submittingClaim}
+            />
+
+            <Text style={styles.modalHelperText}>
+              Avoid sharing private numbers such as CNIC or phone numbers.
+            </Text>
+
+            {claimError ? (
+              <Text style={styles.modalErrorText}>{claimError}</Text>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelButton}
+                onPress={closeClaimModal}
+                disabled={submittingClaim}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.modalSubmitButton,
+                  submittingClaim && styles.disabledButton,
+                ]}
+                onPress={handleSubmitClaim}
+                disabled={submittingClaim}
+                activeOpacity={0.85}
+              >
+                {submittingClaim ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSubmitText}>Submit Claim</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -610,6 +790,149 @@ const styles = StyleSheet.create({
   claimButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  myClaimCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    marginTop: 17,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  myClaimHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  sectionTitleNoMargin: {
+    color: '#172554',
+    fontSize: 16,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  claimStatusBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  claimPendingBadge: {
+    backgroundColor: '#FEF3C7',
+  },
+  claimApprovedBadge: {
+    backgroundColor: '#DCFCE7',
+  },
+  claimRejectedBadge: {
+    backgroundColor: '#FEE2E2',
+  },
+  claimStatusText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  claimPendingText: {
+    color: '#92400E',
+  },
+  claimApprovedText: {
+    color: '#15803D',
+  },
+  claimRejectedText: {
+    color: '#B91C1C',
+  },
+  myClaimDescription: {
+    color: '#475569',
+    fontSize: 13,
+    lineHeight: 21,
+  },
+  myClaimDate: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 10,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 22,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  modalTitle: {
+    color: '#172554',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    color: '#64748B',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  modalInput: {
+    height: 115,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    fontSize: 14,
+    color: '#172554',
+    backgroundColor: '#FFFFFF',
+  },
+  modalInputError: {
+    borderColor: '#DC2626',
+  },
+  modalHelperText: {
+    color: '#64748B',
+    fontSize: 11,
+    marginTop: 6,
+  },
+  modalErrorText: {
+    color: '#DC2626',
+    fontSize: 12,
+    marginTop: 8,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18,
+  },
+  modalCancelButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalSubmitButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: '#1E3A8A',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalSubmitText: {
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '700',
   },
   footerText: {

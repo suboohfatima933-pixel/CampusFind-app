@@ -146,3 +146,21 @@ export function validateReportForm({
     errors,
   };
 }
+
+export function validateClaimDescription(value) {
+  const trimmed = String(value || '').trim();
+
+  if (!trimmed) {
+    return 'Please describe how this item belongs to you.';
+  }
+
+  if (trimmed.length < 10) {
+    return 'Please enter at least 10 characters with details proving ownership.';
+  }
+
+  if (trimmed.length > 500) {
+    return 'Claim description must be 500 characters or fewer.';
+  }
+
+  return '';
+}
