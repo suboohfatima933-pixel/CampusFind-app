@@ -1,12 +1,14 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
   FlatList,
+  RefreshControl,
   StyleSheet,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -14,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
 import BottomNav from './bottom-nav';
 import options from '../data/options.json';
-import { getCategoryIcon } from '../utils/item-helpers';
+import { getCategoryIcon, parseReportDate } from '../utils/item-helpers';
 
 const categories = ['All', ...options.categories];
 const locations = ['All', ...options.locations];
@@ -22,38 +24,67 @@ const locations = ['All', ...options.locations];
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { reports } = useReports();
+  const { reports, isLoading, error, refreshReports } = useReports();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedType, setSelectedType] = useState('All');
 
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      selectedCategory !== 'All' ||
+      selectedLocation !== 'All' ||
+      selectedType !== 'All'
+  );
+
+  const clearFilters = () => {
+    setSearch('');
+    setSelectedCategory('All');
+    setSelectedLocation('All');
+    setSelectedType('All');
+  };
+
   const filteredReports = useMemo(() => {
-    return reports.filter((report) => {
-      const matchesSearch =
-        report.name.toLowerCase().includes(search.toLowerCase()) ||
-        report.description.toLowerCase().includes(search.toLowerCase());
+    const query = search.trim().toLowerCase();
 
-      const matchesCategory =
-        selectedCategory === 'All' ||
-        report.category === selectedCategory;
+    return reports
+      .filter((report) => {
+        const matchesSearch =
+          !query ||
+          report.name.toLowerCase().includes(query) ||
+          report.description.toLowerCase().includes(query) ||
+          report.category.toLowerCase().includes(query) ||
+          report.location.toLowerCase().includes(query);
 
-      const matchesLocation =
-        selectedLocation === 'All' ||
-        report.location === selectedLocation;
+        const matchesCategory =
+          selectedCategory === 'All' ||
+          report.category === selectedCategory;
 
-      const matchesType =
-        selectedType === 'All' ||
-        report.type === selectedType;
+        const matchesLocation =
+          selectedLocation === 'All' ||
+          report.location === selectedLocation;
 
-      return (
-        matchesSearch &&
-        matchesCategory &&
-        matchesLocation &&
-        matchesType
-      );
-    });
+        const matchesType =
+          selectedType === 'All' ||
+          report.type === selectedType;
+
+        return (
+          matchesSearch &&
+          matchesCategory &&
+          matchesLocation &&
+          matchesType
+        );
+      })
+      .sort((a, b) => {
+        const timeA = a.createdAt
+          ? new Date(a.createdAt).getTime()
+          : parseReportDate(a.reportDate || a.date);
+        const timeB = b.createdAt
+          ? new Date(b.createdAt).getTime()
+          : parseReportDate(b.reportDate || b.date);
+        return timeB - timeA;
+      });
   }, [reports, search, selectedCategory, selectedLocation, selectedType]);
 
   const openReportDetails = (item) => {
@@ -91,20 +122,42 @@ export default function HomeScreen() {
           <Text style={styles.itemCategory}>{item.category}</Text>
         </View>
 
-        <View
-          style={[
-            styles.typeBadge,
-            item.type === 'Lost' ? styles.lostBadge : styles.foundBadge,
-          ]}
-        >
-          <Text
+        <View style={styles.badgeStack}>
+          <View
             style={[
-              styles.typeText,
-              item.type === 'Lost' ? styles.lostText : styles.foundText,
+              styles.typeBadge,
+              item.type === 'Lost' ? styles.lostBadge : styles.foundBadge,
             ]}
           >
-            {item.type}
-          </Text>
+            <Text
+              style={[
+                styles.typeText,
+                item.type === 'Lost' ? styles.lostText : styles.foundText,
+              ]}
+            >
+              {item.type}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.statusBadge,
+              item.status === 'Returned'
+                ? styles.returnedBadge
+                : styles.openBadge,
+            ]}
+          >
+            <Text
+              style={[
+                styles.statusText,
+                item.status === 'Returned'
+                  ? styles.returnedText
+                  : styles.openText,
+              ]}
+            >
+              {item.status}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -171,6 +224,15 @@ export default function HomeScreen() {
           onChangeText={setSearch}
           returnKeyType="search"
         />
+        {search ? (
+          <TouchableOpacity
+            style={styles.clearSearchButton}
+            onPress={() => setSearch('')}
+            accessibilityLabel="Clear search"
+          >
+            <Text style={styles.clearSearchText}>×</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <View style={styles.typeFilter}>
@@ -200,6 +262,14 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading && reports.length > 0}
+            onRefresh={refreshReports}
+            colors={['#1E3A8A']}
+            tintColor="#1E3A8A"
+          />
+        }
       >
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Categories</Text>
@@ -228,20 +298,65 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        <FlatList
-          data={filteredReports}
-          renderItem={renderReport}
-          keyExtractor={(item) => item.id}
-          scrollEnabled={false}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>No reports found</Text>
-              <Text style={styles.emptyText}>
-                No reports match your search or selected filters.
-              </Text>
-            </View>
-          }
-        />
+        {isLoading && reports.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color="#1E3A8A" />
+            <Text style={styles.stateText}>Loading reports...</Text>
+          </View>
+        ) : error && reports.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>Could not load reports</Text>
+            <Text style={styles.emptyText}>{error}</Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={refreshReports}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            {error ? (
+              <View style={styles.inlineErrorBanner}>
+                <Text style={styles.inlineErrorText}>{error}</Text>
+                <TouchableOpacity onPress={refreshReports}>
+                  <Text style={styles.inlineRetryText}>Try Again</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <FlatList
+              data={filteredReports}
+              renderItem={renderReport}
+              keyExtractor={(item) => item.id}
+              scrollEnabled={false}
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyTitle}>
+                    {hasActiveFilters
+                      ? 'No reports match your search'
+                      : 'No reports yet'}
+                  </Text>
+                  <Text style={styles.emptyText}>
+                    {hasActiveFilters
+                      ? 'Try changing your search text or selected filters.'
+                      : 'Tap + to post the first one.'}
+                  </Text>
+                  {hasActiveFilters ? (
+                    <TouchableOpacity
+                      style={styles.retryButton}
+                      onPress={clearFilters}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.retryButtonText}>Clear Filters</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              }
+            />
+          </>
+        )}
 
         <View style={styles.bottomSpace} />
       </ScrollView>
@@ -328,6 +443,20 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: '#172554',
+  },
+  clearSearchButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+  },
+  clearSearchText: {
+    fontSize: 18,
+    color: '#64748B',
+    lineHeight: 20,
   },
   typeFilter: {
     flexDirection: 'row',
@@ -445,9 +574,13 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 4,
   },
+  badgeStack: {
+    alignItems: 'flex-end',
+    gap: 5,
+  },
   typeBadge: {
     paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 20,
   },
   lostBadge: {
@@ -464,6 +597,27 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
   },
   foundText: {
+    color: '#15803D',
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  openBadge: {
+    backgroundColor: '#DBEAFE',
+  },
+  returnedBadge: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  openText: {
+    color: '#1E40AF',
+  },
+  returnedText: {
     color: '#15803D',
   },
   description: {
@@ -486,23 +640,78 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#64748B',
   },
+  stateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    marginHorizontal: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  stateText: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 12,
+  },
+  inlineErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 12,
+    marginHorizontal: 20,
+    marginBottom: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#B91C1C',
+  },
+  inlineRetryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
   emptyContainer: {
     alignItems: 'center',
     padding: 30,
     marginHorizontal: 20,
     backgroundColor: '#FFFFFF',
     borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: '#172554',
+    textAlign: 'center',
   },
   emptyText: {
     fontSize: 12,
     color: '#64748B',
     textAlign: 'center',
     marginTop: 7,
+    lineHeight: 18,
+  },
+  retryButton: {
+    marginTop: 16,
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   bottomSpace: {
     height: 85,
