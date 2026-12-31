@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../context/auth-context';
 import { useClaims } from '../context/claims-context';
 import { useReports } from '../context/reports-context';
 import { getCategoryIcon } from '../utils/item-helpers';
@@ -19,9 +20,11 @@ import BottomNav from './bottom-nav';
 export default function ClaimsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, signOut } = useAuth();
   const { claims, isLoading, error, refreshClaims, decideClaim } = useClaims();
   const { refreshReports } = useReports();
   const [busyClaimId, setBusyClaimId] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleRefresh = () => {
     refreshClaims();
@@ -98,6 +101,10 @@ export default function ClaimsScreen() {
   };
 
   const handleLogout = () => {
+    if (loggingOut) {
+      return;
+    }
+
     Alert.alert('Log Out', 'Are you sure you want to log out?', [
       {
         text: 'Cancel',
@@ -106,7 +113,22 @@ export default function ClaimsScreen() {
       {
         text: 'Log Out',
         style: 'destructive',
-        onPress: () => router.replace('/'),
+        onPress: async () => {
+          setLoggingOut(true);
+          try {
+            const response = await signOut();
+            if (response?.error) {
+              Alert.alert('Log Out Failed', response.error);
+              return;
+            }
+            if (router.canDismiss()) {
+              router.dismissAll();
+            }
+            router.replace('/');
+          } finally {
+            setLoggingOut(false);
+          }
+        },
       },
     ]);
   };
@@ -297,12 +319,28 @@ export default function ClaimsScreen() {
           })
         )}
 
+        {user?.email ? (
+          <View style={styles.accountCard}>
+            <Text style={styles.accountLabel}>Signed in as</Text>
+            <Text style={styles.accountName}>{user.fullName}</Text>
+            <Text style={styles.accountEmail}>{user.email}</Text>
+          </View>
+        ) : null}
+
         <TouchableOpacity
-          style={styles.logoutButton}
+          style={[
+            styles.logoutButton,
+            loggingOut && styles.disabledButton,
+          ]}
           onPress={handleLogout}
+          disabled={loggingOut}
           activeOpacity={0.85}
         >
-          <Text style={styles.logoutButtonText}>Log Out</Text>
+          {loggingOut ? (
+            <ActivityIndicator size="small" color="#B91C1C" />
+          ) : (
+            <Text style={styles.logoutButtonText}>Log Out</Text>
+          )}
         </TouchableOpacity>
       </ScrollView>
 
@@ -544,12 +582,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  accountCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 15,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  accountLabel: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  accountName: {
+    color: '#172554',
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  accountEmail: {
+    color: '#64748B',
+    fontSize: 12,
+    marginTop: 2,
+  },
   logoutButton: {
     backgroundColor: '#FEE2E2',
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 12,
     marginBottom: 15,
   },
   logoutButtonText: {
