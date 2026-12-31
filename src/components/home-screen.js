@@ -1,22 +1,33 @@
-
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  View,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
+  View,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../context/auth-context';
 import { useReports } from '../context/reports-context';
 import BottomNav from './bottom-nav';
+import { ReportStatusBadge, TypeBadge } from './status-badges';
 import options from '../data/options.json';
-import { getCategoryIcon, parseReportDate } from '../utils/item-helpers';
+import { parseReportDate } from '../utils/item-helpers';
+import {
+  COLORS,
+  GRADIENTS,
+  RADIUS,
+  SHADOWS,
+  getCategoryIonicon,
+} from '../constants/campus-theme';
 
 const categories = ['All', ...options.categories];
 const locations = ['All', ...options.locations];
@@ -24,12 +35,31 @@ const locations = ['All', ...options.locations];
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { reports, isLoading, error, refreshReports } = useReports();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedType, setSelectedType] = useState('All');
+
+  const firstName = useMemo(() => {
+    const raw = String(user?.fullName || '').trim();
+    if (!raw) {
+      return 'Student';
+    }
+    return raw.split(/\s+/)[0];
+  }, [user?.fullName]);
+
+  const counts = useMemo(() => {
+    const lost = reports.filter(
+      (r) => r.type === 'Lost' && r.status === 'Open'
+    ).length;
+    const found = reports.filter(
+      (r) => r.type === 'Found' && r.status === 'Open'
+    ).length;
+    return { lost, found, total: reports.length };
+  }, [reports]);
 
   const hasActiveFilters = Boolean(
     search.trim() ||
@@ -92,134 +122,177 @@ export default function HomeScreen() {
       pathname: '/report-details',
       params: {
         id: item.id,
-        name: item.name,
-        category: item.category,
-        location: item.location,
-        date: item.date,
-        type: item.type,
-        description: item.description,
-        status: item.status,
-        isOwner: String(item.isOwner),
       },
     });
   };
 
-  const renderReport = ({ item }) => (
-    <TouchableOpacity
-      style={styles.reportCard}
-      activeOpacity={0.8}
-      onPress={() => openReportDetails(item)}
-    >
-      <View style={styles.cardTop}>
-        <View style={styles.itemIcon}>
-          <Text style={styles.itemIconText}>
-            {getCategoryIcon(item.category)}
-          </Text>
-        </View>
+  const renderReport = ({ item }) => {
+    const isLost = item.type === 'Lost';
 
-        <View style={styles.cardInfo}>
-          <Text style={styles.itemName}>{item.name}</Text>
-          <Text style={styles.itemCategory}>{item.category}</Text>
-        </View>
-
-        <View style={styles.badgeStack}>
-          <View
-            style={[
-              styles.typeBadge,
-              item.type === 'Lost' ? styles.lostBadge : styles.foundBadge,
-            ]}
-          >
-            <Text
+    return (
+      <TouchableOpacity
+        style={styles.reportCard}
+        activeOpacity={0.86}
+        onPress={() => openReportDetails(item)}
+      >
+        <View style={styles.cardBody}>
+          {item.imageUrl ? (
+            <Image
+              source={{ uri: item.imageUrl }}
+              style={styles.thumbnail}
+              contentFit="cover"
+              transition={180}
+            />
+          ) : (
+            <View
               style={[
-                styles.typeText,
-                item.type === 'Lost' ? styles.lostText : styles.foundText,
+                styles.placeholderThumb,
+                {
+                  backgroundColor: isLost ? COLORS.lostBg : COLORS.foundBg,
+                  borderColor: isLost ? COLORS.lostBorder : COLORS.foundBorder,
+                },
               ]}
             >
-              {item.type}
-            </Text>
-          </View>
+              <Ionicons
+                name={getCategoryIonicon(item.category)}
+                size={26}
+                color={isLost ? COLORS.lostText : COLORS.foundText}
+              />
+            </View>
+          )}
 
-          <View
-            style={[
-              styles.statusBadge,
-              item.status === 'Returned'
-                ? styles.returnedBadge
-                : styles.openBadge,
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                item.status === 'Returned'
-                  ? styles.returnedText
-                  : styles.openText,
-              ]}
-            >
-              {item.status}
+          <View style={styles.cardContent}>
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.itemName} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <TypeBadge type={item.type} compact />
+            </View>
+
+            <Text style={styles.description} numberOfLines={2}>
+              {item.description}
             </Text>
+
+            <View style={styles.metaRow}>
+              <View style={styles.metaChip}>
+                <Ionicons
+                  name="pricetag-outline"
+                  size={11}
+                  color={COLORS.textSecondary}
+                />
+                <Text style={styles.metaText}>{item.category}</Text>
+              </View>
+              <View style={styles.metaChip}>
+                <Ionicons
+                  name="location-outline"
+                  size={11}
+                  color={COLORS.textSecondary}
+                />
+                <Text style={styles.metaText}>{item.location}</Text>
+              </View>
+            </View>
           </View>
         </View>
-      </View>
 
-      <Text style={styles.description}>{item.description}</Text>
+        <View style={styles.cardFooter}>
+          <View style={styles.dateRow}>
+            <Ionicons
+              name="calendar-outline"
+              size={12}
+              color={COLORS.textMuted}
+            />
+            <Text style={styles.dateText}>{item.date}</Text>
+          </View>
+          <ReportStatusBadge status={item.status} compact />
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
-      <View style={styles.cardFooter}>
-        <Text style={styles.metaText}>Location: {item.location}</Text>
-        <Text style={styles.metaText}>{item.date}</Text>
-      </View>
-    </TouchableOpacity>
-  );
-
-  const renderChips = (items, selected, onSelect) => (
+  const renderChips = (items, selected, onSelect, showCategoryIcons = false) => (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.chipList}
     >
-      {items.map((item) => (
-        <TouchableOpacity
-          key={item}
-          style={[
-            styles.chip,
-            selected === item && styles.activeChip,
-          ]}
-          onPress={() => onSelect(item)}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              selected === item && styles.activeChipText,
-            ]}
+      {items.map((item) => {
+        const isActive = selected === item;
+        return (
+          <TouchableOpacity
+            key={item}
+            style={[styles.chip, isActive && styles.activeChip]}
+            onPress={() => onSelect(item)}
+            activeOpacity={0.8}
           >
-            {item}
-          </Text>
-        </TouchableOpacity>
-      ))}
+            {showCategoryIcons && item !== 'All' ? (
+              <Ionicons
+                name={getCategoryIonicon(item)}
+                size={13}
+                color={isActive ? COLORS.textOnPrimary : COLORS.textSecondary}
+              />
+            ) : null}
+            <Text
+              style={[styles.chipText, isActive && styles.activeChipText]}
+            >
+              {item}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
     </ScrollView>
   );
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
-        <View style={styles.headerTextContainer}>
-          <Text style={styles.welcomeText}>Welcome to</Text>
-          <Text style={styles.headerTitle}>CampusFind</Text>
-          <Text style={styles.headerSubtitle}>
-            Find what matters on campus.
-          </Text>
+      <LinearGradient
+        colors={GRADIENTS.header}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top + 14, 34) }]}
+      >
+        <View style={styles.headerDecor} />
+
+        <View style={styles.headerTop}>
+          <View style={styles.headerTextContainer}>
+            <Text style={styles.welcomeText}>Hello, {firstName}</Text>
+            <Text style={styles.headerTitle}>CampusFind</Text>
+          </View>
+
+          <View style={styles.headerLogo}>
+            <Ionicons name="compass" size={24} color={COLORS.primary} />
+          </View>
         </View>
 
-        <View style={styles.headerLogo}>
-          <Text style={styles.headerLogoText}>CF</Text>
+        <View style={styles.statsStrip}>
+          <View style={styles.statPill}>
+            <View style={[styles.statDot, { backgroundColor: '#FB7185' }]} />
+            <Text style={styles.statNumber}>{counts.lost}</Text>
+            <Text style={styles.statLabel}>Open Lost</Text>
+          </View>
+
+          <View style={styles.statDivider} />
+
+          <View style={styles.statPill}>
+            <View style={[styles.statDot, { backgroundColor: '#34D399' }]} />
+            <Text style={styles.statNumber}>{counts.found}</Text>
+            <Text style={styles.statLabel}>Open Found</Text>
+          </View>
+
+          <View style={styles.statDivider} />
+
+          <View style={styles.statPill}>
+            <Text style={styles.statNumber}>{counts.total}</Text>
+            <Text style={styles.statLabel}>Total</Text>
+          </View>
         </View>
-      </View>
+      </LinearGradient>
 
       <View style={styles.searchContainer}>
-        <Text style={styles.searchIcon}>⌕</Text>
+        <Ionicons name="search-outline" size={19} color={COLORS.textMuted} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search lost or found items..."
-          placeholderTextColor="#94A3B8"
+          placeholder="Search items, places, or categories..."
+          placeholderTextColor={COLORS.textMuted}
           value={search}
           onChangeText={setSearch}
           returnKeyType="search"
@@ -230,31 +303,9 @@ export default function HomeScreen() {
             onPress={() => setSearch('')}
             accessibilityLabel="Clear search"
           >
-            <Text style={styles.clearSearchText}>×</Text>
+            <Ionicons name="close" size={16} color={COLORS.textSecondary} />
           </TouchableOpacity>
         ) : null}
-      </View>
-
-      <View style={styles.typeFilter}>
-        {['All', 'Lost', 'Found'].map((type) => (
-          <TouchableOpacity
-            key={type}
-            style={[
-              styles.typeFilterButton,
-              selectedType === type && styles.activeTypeFilter,
-            ]}
-            onPress={() => setSelectedType(type)}
-          >
-            <Text
-              style={[
-                styles.typeFilterText,
-                selectedType === type && styles.activeTypeFilterText,
-              ]}
-            >
-              {type}
-            </Text>
-          </TouchableOpacity>
-        ))}
       </View>
 
       <ScrollView
@@ -266,45 +317,90 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isLoading && reports.length > 0}
             onRefresh={refreshReports}
-            colors={['#1E3A8A']}
-            tintColor="#1E3A8A"
+            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
           />
         }
       >
+        <View style={styles.typeFilter}>
+          {[
+            { key: 'All', label: 'All Reports', icon: 'grid-outline' },
+            { key: 'Lost', label: 'Lost', icon: 'alert-circle-outline' },
+            { key: 'Found', label: 'Found', icon: 'checkmark-circle-outline' },
+          ].map((tab) => {
+            const isActive = selectedType === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[
+                  styles.typeFilterButton,
+                  isActive && styles.activeTypeFilter,
+                ]}
+                onPress={() => setSelectedType(tab.key)}
+                activeOpacity={0.82}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={14}
+                  color={isActive ? COLORS.primary : COLORS.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.typeFilterText,
+                    isActive && styles.activeTypeFilterText,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Categories</Text>
         </View>
-
-        {renderChips(
-          categories,
-          selectedCategory,
-          setSelectedCategory
-        )}
+        {renderChips(categories, selectedCategory, setSelectedCategory, true)}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Campus Locations</Text>
         </View>
-
-        {renderChips(
-          locations,
-          selectedLocation,
-          setSelectedLocation
-        )}
+        {renderChips(locations, selectedLocation, setSelectedLocation)}
 
         <View style={styles.reportHeading}>
           <Text style={styles.sectionTitle}>Recent Reports</Text>
-          <Text style={styles.reportCount}>
-            {filteredReports.length} items
-          </Text>
+          <View style={styles.reportCountRow}>
+            {hasActiveFilters ? (
+              <TouchableOpacity
+                style={styles.clearAllButton}
+                onPress={clearFilters}
+              >
+                <Text style={styles.clearAllText}>Reset</Text>
+              </TouchableOpacity>
+            ) : null}
+            <View style={styles.countPill}>
+              <Text style={styles.reportCount}>
+                {filteredReports.length}{' '}
+                {filteredReports.length === 1 ? 'item' : 'items'}
+              </Text>
+            </View>
+          </View>
         </View>
 
         {isLoading && reports.length === 0 ? (
           <View style={styles.stateContainer}>
-            <ActivityIndicator size="large" color="#1E3A8A" />
-            <Text style={styles.stateText}>Loading reports...</Text>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+            <Text style={styles.stateText}>Loading campus reports...</Text>
           </View>
         ) : error && reports.length === 0 ? (
           <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconCircleError}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={26}
+                color={COLORS.danger}
+              />
+            </View>
             <Text style={styles.emptyTitle}>Could not load reports</Text>
             <Text style={styles.emptyText}>{error}</Text>
             <TouchableOpacity
@@ -319,9 +415,14 @@ export default function HomeScreen() {
           <>
             {error ? (
               <View style={styles.inlineErrorBanner}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={COLORS.danger}
+                />
                 <Text style={styles.inlineErrorText}>{error}</Text>
                 <TouchableOpacity onPress={refreshReports}>
-                  <Text style={styles.inlineRetryText}>Try Again</Text>
+                  <Text style={styles.inlineRetryText}>Retry</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
@@ -333,6 +434,17 @@ export default function HomeScreen() {
               scrollEnabled={false}
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons
+                      name={
+                        hasActiveFilters
+                          ? 'search-outline'
+                          : 'albums-outline'
+                      }
+                      size={26}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <Text style={styles.emptyTitle}>
                     {hasActiveFilters
                       ? 'No reports match your search'
@@ -340,8 +452,8 @@ export default function HomeScreen() {
                   </Text>
                   <Text style={styles.emptyText}>
                     {hasActiveFilters
-                      ? 'Try changing your search text or selected filters.'
-                      : 'Tap + to post the first one.'}
+                      ? 'Try adjusting your search keywords or clearing active filters.'
+                      : 'Tap the + button below to post the first lost or found report.'}
                   </Text>
                   {hasActiveFilters ? (
                     <TouchableOpacity
@@ -364,11 +476,20 @@ export default function HomeScreen() {
       <TouchableOpacity
         style={[
           styles.addButton,
-          { bottom: 82 + Math.max(insets.bottom, 6) },
+          { bottom: 86 + Math.max(insets.bottom, 8) },
         ]}
         onPress={() => router.push('/report-form')}
+        activeOpacity={0.88}
+        accessibilityLabel="Post a new report"
       >
-        <Text style={styles.addButtonText}>+</Text>
+        <LinearGradient
+          colors={GRADIENTS.accentButton}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.addButtonInner}
+        >
+          <Ionicons name="add" size={28} color="#FFFFFF" />
+        </LinearGradient>
       </TouchableOpacity>
 
       <BottomNav activeRoute="home" />
@@ -379,334 +500,406 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.background,
   },
   header: {
-    backgroundColor: '#1E3A8A',
-    paddingHorizontal: 24,
-    paddingBottom: 27,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+  },
+  headerDecor: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(217, 119, 6, 0.16)',
+    top: -60,
+    right: -45,
+  },
+  headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
   },
   headerTextContainer: {
     flex: 1,
     paddingRight: 12,
   },
   welcomeText: {
-    color: '#BFDBFE',
-    fontSize: 14,
+    color: COLORS.textOnPrimaryMuted,
+    fontSize: 13,
+    fontWeight: '600',
   },
   headerTitle: {
-    color: '#FFFFFF',
-    fontSize: 27,
+    color: COLORS.textOnPrimary,
+    fontSize: 28,
     fontWeight: '800',
-    marginTop: 3,
-  },
-  headerSubtitle: {
-    color: '#DBEAFE',
-    fontSize: 12,
-    marginTop: 5,
+    letterSpacing: 0.2,
+    marginTop: 2,
   },
   headerLogo: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
-    backgroundColor: '#FFFFFF',
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    ...SHADOWS.card,
   },
-  headerLogoText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#1E3A8A',
-  },
-  searchContainer: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 13,
+  statsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 15,
-    elevation: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: RADIUS.md,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  searchIcon: {
-    fontSize: 25,
-    color: '#64748B',
-    marginRight: 10,
+  statPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  statDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  statNumber: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: COLORS.textOnPrimaryMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  statDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  searchContainer: {
+    backgroundColor: COLORS.surface,
+    marginHorizontal: 18,
+    marginTop: -24,
+    minHeight: 50,
+    borderRadius: RADIUS.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.elevated,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
-    color: '#172554',
+    fontSize: 14,
+    color: COLORS.text,
+    paddingVertical: 10,
   },
   clearSearchButton: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
   },
-  clearSearchText: {
-    fontSize: 18,
-    color: '#64748B',
-    lineHeight: 20,
+  content: {
+    flex: 1,
+    marginTop: 14,
   },
   typeFilter: {
     flexDirection: 'row',
-    marginHorizontal: 20,
-    marginTop: 17,
-    gap: 10,
+    marginHorizontal: 18,
+    marginBottom: 18,
+    padding: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceAlt,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 4,
   },
   typeFilterButton: {
-    paddingHorizontal: 20,
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
     paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: RADIUS.sm,
   },
   activeTypeFilter: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   typeFilterText: {
-    color: '#64748B',
+    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
   activeTypeFilterText: {
-    color: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-    marginTop: 20,
+    color: COLORS.primary,
+    fontWeight: '800',
   },
   sectionHeader: {
-    marginHorizontal: 20,
-    marginBottom: 12,
+    marginHorizontal: 18,
+    marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '800',
-    color: '#172554',
+    color: COLORS.text,
+    letterSpacing: 0.1,
   },
   chipList: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    gap: 9,
+    paddingHorizontal: 18,
+    paddingBottom: 16,
+    gap: 8,
   },
   chip: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
   },
   activeChip: {
-    backgroundColor: '#DBEAFE',
-    borderColor: '#1E3A8A',
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
   chipText: {
     fontSize: 12,
-    color: '#475569',
+    color: COLORS.textSecondary,
     fontWeight: '600',
   },
   activeChipText: {
-    color: '#1E3A8A',
+    color: COLORS.textOnPrimary,
+    fontWeight: '700',
   },
   reportHeading: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginHorizontal: 20,
-    marginBottom: 13,
+    marginHorizontal: 18,
+    marginTop: 2,
+    marginBottom: 12,
   },
-  reportCount: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  reportCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    marginBottom: 13,
-    borderRadius: 15,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  cardTop: {
+  reportCountRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  itemIcon: {
-    width: 45,
-    height: 45,
-    borderRadius: 12,
-    backgroundColor: '#DBEAFE',
+  clearAllButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  clearAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accent,
+  },
+  countPill: {
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  reportCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  reportCard: {
+    backgroundColor: COLORS.surface,
+    marginHorizontal: 18,
+    marginBottom: 12,
+    borderRadius: RADIUS.lg,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  cardBody: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  thumbnail: {
+    width: 78,
+    height: 78,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceAlt,
+  },
+  placeholderThumb: {
+    width: 78,
+    height: 78,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  itemIconText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1E3A8A',
-  },
-  cardInfo: {
+  cardContent: {
     flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
+    justifyContent: 'space-between',
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   itemName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#172554',
-  },
-  itemCategory: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 4,
-  },
-  badgeStack: {
-    alignItems: 'flex-end',
-    gap: 5,
-  },
-  typeBadge: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  lostBadge: {
-    backgroundColor: '#FEE2E2',
-  },
-  foundBadge: {
-    backgroundColor: '#DCFCE7',
-  },
-  typeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  lostText: {
-    color: '#B91C1C',
-  },
-  foundText: {
-    color: '#15803D',
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  openBadge: {
-    backgroundColor: '#DBEAFE',
-  },
-  returnedBadge: {
-    backgroundColor: '#DCFCE7',
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  openText: {
-    color: '#1E40AF',
-  },
-  returnedText: {
-    color: '#15803D',
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.text,
   },
   description: {
     fontSize: 12,
-    color: '#64748B',
-    lineHeight: 19,
-    marginTop: 14,
+    color: COLORS.textSecondary,
+    lineHeight: 17,
+    marginTop: 4,
   },
-  cardFooter: {
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    marginTop: 13,
-    paddingTop: 11,
+  metaRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 6,
+    marginTop: 7,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.surfaceAlt,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
   },
   metaText: {
     fontSize: 10,
-    color: '#64748B',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  cardFooter: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceAlt,
+    marginTop: 11,
+    paddingTop: 9,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  dateText: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    fontWeight: '500',
   },
   stateContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
-    marginHorizontal: 20,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 15,
+    paddingVertical: 44,
+    marginHorizontal: 18,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
   },
   stateText: {
     fontSize: 13,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     marginTop: 12,
   },
   inlineErrorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FCA5A5',
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.dangerBorder,
     borderWidth: 1,
-    borderRadius: 12,
-    marginHorizontal: 20,
-    marginBottom: 13,
-    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    marginHorizontal: 18,
+    marginBottom: 12,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 10,
+    gap: 8,
   },
   inlineErrorText: {
     flex: 1,
     fontSize: 12,
-    color: '#B91C1C',
+    color: COLORS.danger,
   },
   inlineRetryText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#1E3A8A',
+    fontWeight: '800',
+    color: COLORS.primary,
   },
   emptyContainer: {
     alignItems: 'center',
-    padding: 30,
-    marginHorizontal: 20,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 15,
+    paddingVertical: 34,
+    paddingHorizontal: 24,
+    marginHorizontal: 18,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  emptyIconCircleError: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.dangerSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
   },
   emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#172554',
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.text,
     textAlign: 'center',
   },
   emptyText: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginTop: 7,
+    marginTop: 6,
     lineHeight: 18,
   },
   retryButton: {
     marginTop: 16,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: COLORS.primary,
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
   },
   retryButtonText: {
     color: '#FFFFFF',
@@ -714,24 +907,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bottomSpace: {
-    height: 85,
+    height: 92,
   },
   addButton: {
     position: 'absolute',
-    bottom: 83,
-    right: 23,
-    width: 57,
-    height: 57,
-    borderRadius: 30,
-    backgroundColor: '#1E3A8A',
+    right: 20,
+    borderRadius: 29,
+    ...SHADOWS.fab,
+  },
+  addButtonInner: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 5,
-  },
-  addButtonText: {
-    color: '#FFFFFF',
-    fontSize: 34,
-    fontWeight: '400',
-    marginTop: -3,
   },
 });

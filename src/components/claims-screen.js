@@ -9,13 +9,24 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/auth-context';
 import { useClaims } from '../context/claims-context';
 import { useReports } from '../context/reports-context';
-import { getCategoryIcon } from '../utils/item-helpers';
 import BottomNav from './bottom-nav';
+import ImageViewerModal from './image-viewer-modal';
+import { ClaimStatusBadge } from './status-badges';
+import {
+  COLORS,
+  GRADIENTS,
+  RADIUS,
+  SHADOWS,
+  getCategoryIonicon,
+} from '../constants/campus-theme';
 
 export default function ClaimsScreen() {
   const router = useRouter();
@@ -25,6 +36,7 @@ export default function ClaimsScreen() {
   const { refreshReports } = useReports();
   const [busyClaimId, setBusyClaimId] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [viewerImage, setViewerImage] = useState(null);
 
   const handleRefresh = () => {
     refreshClaims();
@@ -53,10 +65,7 @@ export default function ClaimsScreen() {
       `${action} Claim`,
       `Are you sure you want to ${action.toLowerCase()} ${request.claimantName}'s claim for "${request.itemName}"?`,
       [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
+        { text: 'Cancel', style: 'cancel' },
         {
           text: action,
           style: action === 'Reject' ? 'destructive' : 'default',
@@ -106,10 +115,7 @@ export default function ClaimsScreen() {
     }
 
     Alert.alert('Log Out', 'Are you sure you want to log out?', [
-      {
-        text: 'Cancel',
-        style: 'cancel',
-      },
+      { text: 'Cancel', style: 'cancel' },
       {
         text: 'Log Out',
         style: 'destructive',
@@ -135,12 +141,18 @@ export default function ClaimsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+      <LinearGradient
+        colors={GRADIENTS.header}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top + 16, 36) }]}
+      >
+        <View style={styles.headerDecor} />
         <Text style={styles.headerTitle}>Claim Requests</Text>
         <Text style={styles.headerSubtitle}>
-          Review requests for your found items
+          Verify ownership claims for your found items
         </Text>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -149,24 +161,30 @@ export default function ClaimsScreen() {
           <RefreshControl
             refreshing={isLoading && claims.length > 0}
             onRefresh={handleRefresh}
-            colors={['#1E3A8A']}
-            tintColor="#1E3A8A"
+            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
           />
         }
       >
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryNumber}>{pendingCount}</Text>
+            <Text style={[styles.summaryNumber, { color: COLORS.pendingText }]}>
+              {pendingCount}
+            </Text>
             <Text style={styles.summaryLabel}>Pending</Text>
           </View>
 
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryNumber}>{approvedCount}</Text>
+            <Text style={[styles.summaryNumber, { color: COLORS.foundText }]}>
+              {approvedCount}
+            </Text>
             <Text style={styles.summaryLabel}>Approved</Text>
           </View>
 
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryNumber}>{rejectedCount}</Text>
+            <Text style={[styles.summaryNumber, { color: COLORS.danger }]}>
+              {rejectedCount}
+            </Text>
             <Text style={styles.summaryLabel}>Rejected</Text>
           </View>
         </View>
@@ -175,20 +193,32 @@ export default function ClaimsScreen() {
 
         {error && claims.length > 0 ? (
           <View style={styles.inlineErrorBanner}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={16}
+              color={COLORS.danger}
+            />
             <Text style={styles.inlineErrorText}>{error}</Text>
             <TouchableOpacity onPress={handleRefresh}>
-              <Text style={styles.inlineRetryText}>Try Again</Text>
+              <Text style={styles.inlineRetryText}>Retry</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
         {isLoading && claims.length === 0 ? (
           <View style={styles.emptyCard}>
-            <ActivityIndicator size="large" color="#1E3A8A" />
+            <ActivityIndicator size="large" color={COLORS.primary} />
             <Text style={styles.emptyText}>Loading claim requests...</Text>
           </View>
         ) : error && claims.length === 0 ? (
           <View style={styles.emptyCard}>
+            <View style={styles.emptyIconError}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={24}
+                color={COLORS.danger}
+              />
+            </View>
             <Text style={styles.emptyTitle}>Could not load requests</Text>
             <Text style={styles.emptyText}>{error}</Text>
             <TouchableOpacity
@@ -201,9 +231,17 @@ export default function ClaimsScreen() {
           </View>
         ) : incomingRequests.length === 0 ? (
           <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={26}
+                color={COLORS.primary}
+              />
+            </View>
             <Text style={styles.emptyTitle}>No Claim Requests Yet</Text>
             <Text style={styles.emptyText}>
-              New claim requests for your found items will appear here.
+              Requests submitted for your found items will appear here for
+              review.
             </Text>
           </View>
         ) : (
@@ -215,60 +253,90 @@ export default function ClaimsScreen() {
                 <TouchableOpacity
                   style={styles.itemHeader}
                   onPress={() => openReport(request)}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                 >
-                  <View style={styles.itemIcon}>
-                    <Text style={styles.itemIconText}>
-                      {getCategoryIcon(request.itemCategory)}
-                    </Text>
-                  </View>
+                  {request.itemImageUrl ? (
+                    <Image
+                      source={{ uri: request.itemImageUrl }}
+                      style={styles.itemThumb}
+                      contentFit="cover"
+                      transition={180}
+                    />
+                  ) : (
+                    <View style={styles.itemIcon}>
+                      <Ionicons
+                        name={getCategoryIonicon(request.itemCategory)}
+                        size={21}
+                        color={COLORS.foundText}
+                      />
+                    </View>
+                  )}
 
                   <View style={styles.itemInfo}>
-                    <Text style={styles.itemName}>{request.itemName}</Text>
+                    <Text style={styles.itemName} numberOfLines={1}>
+                      {request.itemName}
+                    </Text>
                     <Text style={styles.itemLabel}>
-                      Found Item · {request.itemLocation}
+                      Found · {request.itemLocation}
                     </Text>
                   </View>
 
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      request.status === 'Approved'
-                        ? styles.approvedBadge
-                        : request.status === 'Rejected'
-                          ? styles.rejectedBadge
-                          : styles.pendingBadge,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusText,
-                        request.status === 'Approved'
-                          ? styles.approvedText
-                          : request.status === 'Rejected'
-                            ? styles.rejectedText
-                            : styles.pendingText,
-                      ]}
-                    >
-                      {request.status}
-                    </Text>
-                  </View>
+                  <ClaimStatusBadge status={request.status} />
                 </TouchableOpacity>
 
                 <View style={styles.divider} />
 
-                <Text style={styles.detailLabel}>Claimant</Text>
-                <Text style={styles.claimantName}>{request.claimantName}</Text>
-                {request.claimantEmail ? (
-                  <Text style={styles.claimantEmail}>
-                    {request.claimantEmail}
-                  </Text>
-                ) : null}
+                <View style={styles.claimantBox}>
+                  <View style={styles.claimantAvatar}>
+                    <Ionicons name="person-outline" size={16} color={COLORS.primary} />
+                  </View>
+                  <View style={styles.claimantInfo}>
+                    <Text style={styles.claimantName}>
+                      {request.claimantName}
+                    </Text>
+                    {request.claimantEmail ? (
+                      <Text style={styles.claimantEmail} selectable>
+                        {request.claimantEmail}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
 
-                <Text style={styles.detailLabel}>Claim Description</Text>
+                <Text style={styles.detailLabel}>Ownership Proof</Text>
                 <Text style={styles.description}>{request.description}</Text>
 
-                <Text style={styles.dateText}>{request.date}</Text>
+                {request.imageUrl ? (
+                  <TouchableOpacity
+                    style={styles.proofWrap}
+                    activeOpacity={0.9}
+                    onPress={() =>
+                      setViewerImage({
+                        url: request.imageUrl,
+                        title: `Proof from ${request.claimantName}`,
+                      })
+                    }
+                  >
+                    <Image
+                      source={{ uri: request.imageUrl }}
+                      style={styles.proofImage}
+                      contentFit="cover"
+                      transition={180}
+                    />
+                    <View style={styles.proofBadge}>
+                      <Ionicons name="expand-outline" size={12} color="#FFFFFF" />
+                      <Text style={styles.proofBadgeText}>View Proof Photo</Text>
+                    </View>
+                  </TouchableOpacity>
+                ) : null}
+
+                <View style={styles.dateRow}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={12}
+                    color={COLORS.textMuted}
+                  />
+                  <Text style={styles.dateText}>{request.date}</Text>
+                </View>
 
                 {request.status === 'Pending' ? (
                   <View style={styles.actionRow}>
@@ -284,7 +352,14 @@ export default function ClaimsScreen() {
                       {isBusy ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
-                        <Text style={styles.approveButtonText}>Approve</Text>
+                        <>
+                          <Ionicons
+                            name="checkmark-outline"
+                            size={16}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.approveButtonText}>Approve</Text>
+                        </>
                       )}
                     </TouchableOpacity>
 
@@ -297,6 +372,11 @@ export default function ClaimsScreen() {
                       disabled={Boolean(busyClaimId)}
                       activeOpacity={0.85}
                     >
+                      <Ionicons
+                        name="close-outline"
+                        size={16}
+                        color={COLORS.danger}
+                      />
                       <Text style={styles.rejectButtonText}>Reject</Text>
                     </TouchableOpacity>
                   </View>
@@ -304,17 +384,40 @@ export default function ClaimsScreen() {
                   <View
                     style={[
                       styles.decisionBanner,
-                      request.status === 'Approved'
-                        ? styles.approvedBadge
-                        : styles.rejectedBadge,
+                      {
+                        backgroundColor:
+                          request.status === 'Approved'
+                            ? COLORS.approvedBg
+                            : COLORS.rejectedBg,
+                        borderColor:
+                          request.status === 'Approved'
+                            ? COLORS.approvedBorder
+                            : COLORS.rejectedBorder,
+                      },
                     ]}
                   >
+                    <Ionicons
+                      name={
+                        request.status === 'Approved'
+                          ? 'checkmark-circle-outline'
+                          : 'close-circle-outline'
+                      }
+                      size={16}
+                      color={
+                        request.status === 'Approved'
+                          ? COLORS.approvedText
+                          : COLORS.rejectedText
+                      }
+                    />
                     <Text
                       style={[
                         styles.decisionText,
-                        request.status === 'Approved'
-                          ? styles.approvedText
-                          : styles.rejectedText,
+                        {
+                          color:
+                            request.status === 'Approved'
+                              ? COLORS.approvedText
+                              : COLORS.rejectedText,
+                        },
                       ]}
                     >
                       {request.status === 'Approved'
@@ -328,32 +431,50 @@ export default function ClaimsScreen() {
           })
         )}
 
-        {user?.email ? (
-          <View style={styles.accountCard}>
-            <Text style={styles.accountLabel}>Signed in as</Text>
-            <Text style={styles.accountName}>{user.fullName}</Text>
-            <Text style={styles.accountEmail}>{user.email}</Text>
-          </View>
-        ) : null}
+        <View style={styles.accountSection}>
+          {user?.email ? (
+            <View style={styles.accountCard}>
+              <View style={styles.accountAvatar}>
+                <Ionicons name="person" size={18} color={COLORS.primary} />
+              </View>
+              <View style={styles.accountDetails}>
+                <Text style={styles.accountLabel}>Signed in as</Text>
+                <Text style={styles.accountName}>{user.fullName}</Text>
+                <Text style={styles.accountEmail}>{user.email}</Text>
+              </View>
+            </View>
+          ) : null}
 
-        <TouchableOpacity
-          style={[
-            styles.logoutButton,
-            loggingOut && styles.disabledButton,
-          ]}
-          onPress={handleLogout}
-          disabled={loggingOut}
-          activeOpacity={0.85}
-        >
-          {loggingOut ? (
-            <ActivityIndicator size="small" color="#B91C1C" />
-          ) : (
-            <Text style={styles.logoutButtonText}>Log Out</Text>
-          )}
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.logoutButton, loggingOut && styles.disabledButton]}
+            onPress={handleLogout}
+            disabled={loggingOut}
+            activeOpacity={0.85}
+          >
+            {loggingOut ? (
+              <ActivityIndicator size="small" color={COLORS.danger} />
+            ) : (
+              <>
+                <Ionicons
+                  name="log-out-outline"
+                  size={17}
+                  color={COLORS.danger}
+                />
+                <Text style={styles.logoutButtonText}>Log Out</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       <BottomNav activeRoute="claims" />
+
+      <ImageViewerModal
+        visible={Boolean(viewerImage)}
+        imageUrl={viewerImage?.url}
+        title={viewerImage?.title}
+        onClose={() => setViewerImage(null)}
+      />
     </View>
   );
 }
@@ -361,294 +482,392 @@ export default function ClaimsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.background,
   },
   header: {
-    backgroundColor: '#1E3A8A',
-    paddingBottom: 27,
-    paddingHorizontal: 22,
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+  },
+  headerDecor: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(217, 119, 6, 0.14)',
+    top: -50,
+    right: -40,
   },
   headerTitle: {
     color: '#FFFFFF',
-    fontSize: 25,
+    fontSize: 26,
     fontWeight: '800',
   },
   headerSubtitle: {
-    color: '#DBEAFE',
+    color: COLORS.textOnPrimaryMuted,
     fontSize: 13,
-    marginTop: 6,
+    marginTop: 4,
   },
   scrollContent: {
-    padding: 18,
-    paddingBottom: 25,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 28,
   },
   summaryRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 25,
+    marginBottom: 20,
   },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 15,
-    paddingVertical: 17,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   summaryNumber: {
-    color: '#1E3A8A',
-    fontSize: 23,
+    color: COLORS.primary,
+    fontSize: 22,
     fontWeight: '800',
   },
   summaryLabel: {
-    color: '#64748B',
-    fontSize: 10,
-    marginTop: 5,
-    textAlign: 'center',
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
   },
   sectionTitle: {
-    color: '#172554',
-    fontSize: 18,
+    color: COLORS.text,
+    fontSize: 16,
     fontWeight: '800',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   requestCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 17,
-    marginBottom: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: 15,
+    marginBottom: 13,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   itemHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 11,
+  },
+  itemThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceAlt,
   },
   itemIcon: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#DBEAFE',
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.foundBg,
+    borderWidth: 1,
+    borderColor: COLORS.foundBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  itemIconText: {
-    color: '#1E3A8A',
-    fontSize: 17,
-    fontWeight: '800',
-  },
   itemInfo: {
     flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
+    marginRight: 4,
   },
   itemName: {
-    color: '#172554',
-    fontSize: 15,
+    color: COLORS.text,
+    fontSize: 14,
     fontWeight: '800',
   },
   itemLabel: {
-    color: '#64748B',
+    color: COLORS.textSecondary,
     fontSize: 11,
-    marginTop: 4,
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  pendingBadge: {
-    backgroundColor: '#FEF3C7',
-  },
-  approvedBadge: {
-    backgroundColor: '#DCFCE7',
-  },
-  rejectedBadge: {
-    backgroundColor: '#FEE2E2',
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  pendingText: {
-    color: '#92400E',
-  },
-  approvedText: {
-    color: '#15803D',
-  },
-  rejectedText: {
-    color: '#B91C1C',
+    marginTop: 3,
   },
   divider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
-    marginVertical: 15,
+    backgroundColor: COLORS.surfaceAlt,
+    marginVertical: 12,
   },
-  detailLabel: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 10,
+  claimantBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.md,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  claimantAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  claimantInfo: {
+    flex: 1,
   },
   claimantName: {
-    color: '#172554',
-    fontSize: 14,
+    color: COLORS.text,
+    fontSize: 13,
     fontWeight: '700',
-    marginTop: 5,
   },
   claimantEmail: {
-    color: '#64748B',
+    color: COLORS.primary,
     fontSize: 12,
+    fontWeight: '600',
     marginTop: 2,
   },
+  detailLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 12,
+    marginBottom: 4,
+  },
   description: {
-    color: '#475569',
-    fontSize: 12,
+    color: COLORS.text,
+    fontSize: 13,
     lineHeight: 19,
-    marginTop: 5,
+  },
+  proofWrap: {
+    marginTop: 12,
+    borderRadius: RADIUS.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  proofImage: {
+    width: '100%',
+    height: 165,
+    backgroundColor: COLORS.surfaceAlt,
+  },
+  proofBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(10, 28, 28, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+  },
+  proofBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 10,
   },
   dateText: {
-    color: '#94A3B8',
-    fontSize: 10,
-    marginTop: 12,
+    color: COLORS.textMuted,
+    fontSize: 11,
   },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 16,
+    marginTop: 14,
   },
   approveButton: {
     flex: 1,
-    backgroundColor: '#1E3A8A',
+    flexDirection: 'row',
+    gap: 5,
+    backgroundColor: COLORS.primary,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   approveButtonText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   rejectButton: {
     flex: 1,
-    backgroundColor: '#FEE2E2',
+    flexDirection: 'row',
+    gap: 5,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   rejectButtonText: {
-    color: '#B91C1C',
-    fontSize: 12,
+    color: COLORS.danger,
+    fontSize: 13,
     fontWeight: '700',
   },
   disabledButton: {
     opacity: 0.65,
   },
   decisionBanner: {
-    marginTop: 16,
-    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 14,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    alignItems: 'center',
   },
   decisionText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    padding: 25,
-    borderRadius: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  emptyTitle: {
-    color: '#172554',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  emptyText: {
-    color: '#64748B',
-    fontSize: 12,
-    marginTop: 8,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  retryButton: {
-    marginTop: 14,
-    backgroundColor: '#1E3A8A',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
   inlineErrorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FCA5A5',
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.dangerBorder,
     borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 14,
-    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    marginBottom: 12,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 10,
+    gap: 8,
   },
   inlineErrorText: {
     flex: 1,
     fontSize: 12,
-    color: '#B91C1C',
+    color: COLORS.danger,
   },
   inlineRetryText: {
     fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.surface,
+    paddingVertical: 32,
+    paddingHorizontal: 22,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  emptyIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyIconError: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: COLORS.dangerSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  emptyText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: 6,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  retryButton: {
+    marginTop: 14,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '700',
-    color: '#1E3A8A',
+  },
+  accountSection: {
+    marginTop: 16,
+    gap: 10,
   },
   accountCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 15,
-    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  accountAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  accountDetails: {
+    flex: 1,
   },
   accountLabel: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '600',
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   accountName: {
-    color: '#172554',
+    color: COLORS.text,
     fontSize: 14,
     fontWeight: '800',
-    marginTop: 4,
-  },
-  accountEmail: {
-    color: '#64748B',
-    fontSize: 12,
     marginTop: 2,
   },
+  accountEmail: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: 1,
+  },
   logoutButton: {
-    backgroundColor: '#FEE2E2',
+    flexDirection: 'row',
+    gap: 7,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 15,
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   logoutButtonText: {
-    color: '#B91C1C',
-    fontSize: 13,
+    color: COLORS.danger,
+    fontSize: 14,
     fontWeight: '800',
   },
 });

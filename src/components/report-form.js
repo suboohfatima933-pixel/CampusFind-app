@@ -1,23 +1,32 @@
-
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  View,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Modal,
+  View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReports } from '../context/reports-context';
+import ImagePickerField from './image-picker-field';
 import options from '../data/options.json';
 import { validateReportForm } from '../utils/validation';
+import {
+  COLORS,
+  GRADIENTS,
+  RADIUS,
+  SHADOWS,
+  getCategoryIonicon,
+} from '../constants/campus-theme';
 
 const { categories, locations } = options;
 
@@ -32,6 +41,7 @@ export default function ReportForm() {
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
+  const [selectedImage, setSelectedImage] = useState(null);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -81,6 +91,7 @@ export default function ReportForm() {
         category,
         location,
         date,
+        image: selectedImage,
       });
 
       if (response.error) {
@@ -95,6 +106,9 @@ export default function ReportForm() {
   };
 
   const handleBack = () => {
+    if (submitting) {
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -104,195 +118,291 @@ export default function ReportForm() {
 
   const handleDone = () => {
     setSuccessVisible(false);
-    handleBack();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/home');
+    }
   };
 
-  const renderOptions = (items, selected, onSelect) => (
+  const renderOptions = (items, selected, onSelect, withIcons = false) => (
     <View style={styles.optionsContainer}>
-      {items.map((item) => (
-        <TouchableOpacity
-          key={item}
-          style={[
-            styles.option,
-            selected === item && styles.selectedOption,
-          ]}
-          onPress={() => onSelect(item)}
-        >
-          <Text
-            style={[
-              styles.optionText,
-              selected === item && styles.selectedOptionText,
-            ]}
+      {items.map((item) => {
+        const isActive = selected === item;
+        return (
+          <TouchableOpacity
+            key={item}
+            style={[styles.option, isActive && styles.selectedOption]}
+            onPress={() => onSelect(item)}
+            disabled={submitting}
+            activeOpacity={0.8}
           >
-            {item}
-          </Text>
-        </TouchableOpacity>
-      ))}
+            {withIcons ? (
+              <Ionicons
+                name={getCategoryIonicon(item)}
+                size={14}
+                color={isActive ? COLORS.textOnPrimary : COLORS.textSecondary}
+              />
+            ) : null}
+            <Text
+              style={[
+                styles.optionText,
+                isActive && styles.selectedOptionText,
+              ]}
+            >
+              {item}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
-    >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom + 24, 30) },
-        ]}
+    <View style={styles.container}>
+      <LinearGradient
+        colors={GRADIENTS.header}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top + 14, 34) }]}
       >
-        <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBack}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={handleBack}
+          disabled={submitting}
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
 
-          <View style={styles.headerTextContainer}>
-            <Text style={styles.headerTitle}>Report an Item</Text>
-            <Text style={styles.headerSubtitle}>
-              Help your campus community
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.formCard}>
-          <Text style={styles.sectionTitle}>Report Type</Text>
-
-          <View style={styles.typeContainer}>
-            {['Lost', 'Found'].map((item) => (
-              <TouchableOpacity
-                key={item}
-                style={[
-                  styles.typeButton,
-                  type === item && styles.activeTypeButton,
-                ]}
-                onPress={() => setType(item)}
-              >
-                <Text
-                  style={[
-                    styles.typeButtonText,
-                    type === item && styles.activeTypeButtonText,
-                  ]}
-                >
-                  {item}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Item Name</Text>
-          <TextInput
-            style={[styles.input, errors.itemName && styles.inputError]}
-            placeholder="Enter item name"
-            placeholderTextColor="#94A3B8"
-            value={itemName}
-            maxLength={80}
-            editable={!submitting}
-            onChangeText={(value) => {
-              setItemName(value);
-              clearFieldError('itemName');
-            }}
-          />
-          {errors.itemName ? (
-            <Text style={styles.errorText}>{errors.itemName}</Text>
-          ) : null}
-
-          <Text style={styles.label}>Description</Text>
-          <TextInput
-            style={[
-              styles.input,
-              styles.descriptionInput,
-              errors.description && styles.inputError,
-            ]}
-            placeholder="Describe the item..."
-            placeholderTextColor="#94A3B8"
-            value={description}
-            maxLength={500}
-            editable={!submitting}
-            onChangeText={(value) => {
-              setDescription(value);
-              clearFieldError('description');
-            }}
-            multiline
-            textAlignVertical="top"
-          />
-          <Text style={styles.helperText}>
-            Please avoid including private numbers such as CNIC or phone numbers.
+        <View style={styles.headerTextContainer}>
+          <Text style={styles.headerTitle}>New Report</Text>
+          <Text style={styles.headerSubtitle}>
+            Share details to help reunite items faster
           </Text>
-          {errors.description ? (
-            <Text style={styles.errorText}>{errors.description}</Text>
-          ) : null}
-
-          <Text style={styles.label}>Category</Text>
-          {renderOptions(categories, category, (value) => {
-            setCategory(value);
-            clearFieldError('category');
-          })}
-          {errors.category ? (
-            <Text style={styles.errorText}>{errors.category}</Text>
-          ) : null}
-
-          <Text style={styles.label}>Location</Text>
-          {renderOptions(locations, location, (value) => {
-            setLocation(value);
-            clearFieldError('location');
-          })}
-          {errors.location ? (
-            <Text style={styles.errorText}>{errors.location}</Text>
-          ) : null}
-
-          <Text style={styles.label}>Date</Text>
-          <TextInput
-            style={[styles.input, errors.date && styles.inputError]}
-            placeholder="DD/MM/YYYY"
-            placeholderTextColor="#94A3B8"
-            value={date}
-            editable={!submitting}
-            onChangeText={(value) => {
-              setDate(value);
-              clearFieldError('date');
-            }}
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-          />
-          {errors.date ? (
-            <Text style={styles.errorText}>{errors.date}</Text>
-          ) : null}
-
-          {submitError ? (
-            <View style={styles.submitErrorBanner}>
-              <Text style={styles.submitErrorText}>{submitError}</Text>
-            </View>
-          ) : null}
-
-          <TouchableOpacity
-            style={[
-              styles.submitButton,
-              submitting && styles.submitButtonDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={submitting}
-            activeOpacity={0.85}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitButtonText}>Submit Report</Text>
-            )}
-          </TouchableOpacity>
         </View>
+      </LinearGradient>
 
-        <Text style={styles.footerText}>
-          CampusFind · University Lost & Found
-        </Text>
-      </ScrollView>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+      >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom + 28, 36) },
+          ]}
+        >
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Report Type</Text>
+            <View style={styles.typeContainer}>
+              {[
+                {
+                  key: 'Lost',
+                  label: 'I Lost an Item',
+                  icon: 'alert-circle-outline',
+                  activeBg: COLORS.lostBg,
+                  activeBorder: COLORS.lostText,
+                  activeText: COLORS.lostText,
+                },
+                {
+                  key: 'Found',
+                  label: 'I Found an Item',
+                  icon: 'checkmark-circle-outline',
+                  activeBg: COLORS.foundBg,
+                  activeBorder: COLORS.foundText,
+                  activeText: COLORS.foundText,
+                },
+              ].map((option) => {
+                const isActive = type === option.key;
+                return (
+                  <TouchableOpacity
+                    key={option.key}
+                    style={[
+                      styles.typeButton,
+                      isActive && {
+                        backgroundColor: option.activeBg,
+                        borderColor: option.activeBorder,
+                      },
+                    ]}
+                    onPress={() => setType(option.key)}
+                    disabled={submitting}
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons
+                      name={option.icon}
+                      size={18}
+                      color={isActive ? option.activeText : COLORS.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.typeButtonText,
+                        isActive && { color: option.activeText },
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.label}>Item Name</Text>
+            <TextInput
+              style={[styles.input, errors.itemName && styles.inputError]}
+              placeholder="e.g., Black Leather Wallet"
+              placeholderTextColor={COLORS.textMuted}
+              value={itemName}
+              maxLength={80}
+              editable={!submitting}
+              onChangeText={(value) => {
+                setItemName(value);
+                clearFieldError('itemName');
+              }}
+            />
+            {errors.itemName ? (
+              <Text style={styles.errorText}>{errors.itemName}</Text>
+            ) : null}
+
+            <Text style={styles.label}>Description</Text>
+            <TextInput
+              style={[
+                styles.input,
+                styles.descriptionInput,
+                errors.description && styles.inputError,
+              ]}
+              placeholder="Color, brand, distinguishing marks..."
+              placeholderTextColor={COLORS.textMuted}
+              value={description}
+              maxLength={500}
+              editable={!submitting}
+              onChangeText={(value) => {
+                setDescription(value);
+                clearFieldError('description');
+              }}
+              multiline
+              textAlignVertical="top"
+            />
+            <View style={styles.helperRow}>
+              <Ionicons
+                name="information-circle-outline"
+                size={13}
+                color={COLORS.textMuted}
+              />
+              <Text style={styles.helperText}>
+                Avoid private numbers such as CNIC or phone numbers.
+              </Text>
+            </View>
+            {errors.description ? (
+              <Text style={styles.errorText}>{errors.description}</Text>
+            ) : null}
+
+            <Text style={styles.label}>Category</Text>
+            {renderOptions(
+              categories,
+              category,
+              (value) => {
+                setCategory(value);
+                clearFieldError('category');
+              },
+              true
+            )}
+            {errors.category ? (
+              <Text style={styles.errorText}>{errors.category}</Text>
+            ) : null}
+
+            <Text style={styles.label}>Campus Location</Text>
+            {renderOptions(locations, location, (value) => {
+              setLocation(value);
+              clearFieldError('location');
+            })}
+            {errors.location ? (
+              <Text style={styles.errorText}>{errors.location}</Text>
+            ) : null}
+
+            <Text style={styles.label}>Date {type === 'Lost' ? 'Lost' : 'Found'}</Text>
+            <View
+              style={[
+                styles.dateInputRow,
+                errors.date && styles.inputError,
+              ]}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={COLORS.textMuted}
+              />
+              <TextInput
+                style={styles.dateInput}
+                placeholder="DD/MM/YYYY"
+                placeholderTextColor={COLORS.textMuted}
+                value={date}
+                editable={!submitting}
+                onChangeText={(value) => {
+                  setDate(value);
+                  clearFieldError('date');
+                }}
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+              />
+            </View>
+            {errors.date ? (
+              <Text style={styles.errorText}>{errors.date}</Text>
+            ) : null}
+
+            <ImagePickerField
+              label="Item Photo"
+              helperText="Optional · Clear photos help identify the item faster (max 5 MB)"
+              image={selectedImage}
+              onChange={(img) => {
+                setSelectedImage(img);
+                setSubmitError('');
+              }}
+              disabled={submitting}
+              uploading={submitting && Boolean(selectedImage)}
+            />
+
+            {submitError ? (
+              <View style={styles.submitErrorBanner}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={17}
+                  color={COLORS.danger}
+                />
+                <Text style={styles.submitErrorText}>{submitError}</Text>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              style={[
+                styles.submitButton,
+                submitting && styles.submitButtonDisabled,
+              ]}
+              onPress={handleSubmit}
+              disabled={submitting}
+              activeOpacity={0.88}
+            >
+              {submitting ? (
+                <>
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <Text style={styles.submitButtonText}>
+                    {selectedImage ? 'Uploading & Saving...' : 'Submitting...'}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="paper-plane-outline" size={17} color="#FFFFFF" />
+                  <Text style={styles.submitButtonText}>Submit Report</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={successVisible}
@@ -304,272 +414,291 @@ export default function ReportForm() {
         <View style={styles.modalOverlay}>
           <View style={styles.successCard}>
             <View style={styles.successIcon}>
-              <Text style={styles.checkmark}>✓</Text>
+              <Ionicons name="checkmark" size={36} color="#FFFFFF" />
             </View>
 
             <Text style={styles.successTitle}>
-              {type === 'Lost'
-                ? 'Lost Item Report Submitted!'
-                : 'Found Item Report Submitted!'}
+              {type === 'Lost' ? 'Lost Report Posted' : 'Found Report Posted'}
             </Text>
 
             <Text style={styles.successMessage}>
               {type === 'Lost'
-                ? 'Your lost item report has been saved and is now visible on Home.'
-                : 'Thank you for reporting this found item. Your report has been saved and is now visible on Home.'}
+                ? 'Your lost item report has been saved and is now visible on CampusFind Home.'
+                : 'Thank you for helping out! Your found item report is now live for students to check.'}
             </Text>
 
             <TouchableOpacity
               style={styles.doneButton}
               onPress={handleDone}
-              activeOpacity={0.85}
+              activeOpacity={0.88}
             >
-              <Text style={styles.doneButtonText}>Done</Text>
+              <Text style={styles.doneButtonText}>Back to Home</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.background,
   },
-  scrollContent: {
-    paddingBottom: 30,
+  flex: {
+    flex: 1,
   },
   header: {
-    backgroundColor: '#1E3A8A',
-    paddingBottom: 28,
-    paddingHorizontal: 22,
+    paddingBottom: 22,
+    paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 13,
   },
   headerTextContainer: {
     flex: 1,
   },
-  backButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 15,
-  },
-  backText: {
-    color: '#1E3A8A',
-    fontSize: 32,
-    lineHeight: 36,
-  },
   headerTitle: {
     color: '#FFFFFF',
-    fontSize: 23,
+    fontSize: 22,
     fontWeight: '800',
   },
   headerSubtitle: {
-    color: '#DBEAFE',
+    color: COLORS.textOnPrimaryMuted,
     fontSize: 12,
-    marginTop: 5,
+    marginTop: 3,
   },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 18,
-    marginTop: 22,
-    padding: 20,
-    borderRadius: 20,
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   sectionTitle: {
-    color: '#172554',
-    fontSize: 16,
+    color: COLORS.text,
+    fontSize: 14,
     fontWeight: '800',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   typeContainer: {
     flexDirection: 'row',
-    gap: 12,
-    marginBottom: 23,
+    gap: 10,
+    marginBottom: 6,
   },
   typeButton: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 7,
     paddingVertical: 13,
+    paddingHorizontal: 10,
     alignItems: 'center',
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
-  },
-  activeTypeButton: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    justifyContent: 'center',
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
   },
   typeButtonText: {
-    color: '#64748B',
-    fontSize: 14,
+    color: COLORS.textSecondary,
+    fontSize: 12,
     fontWeight: '700',
-  },
-  activeTypeButtonText: {
-    color: '#FFFFFF',
   },
   label: {
-    color: '#334155',
+    color: COLORS.text,
     fontSize: 13,
     fontWeight: '700',
-    marginBottom: 9,
+    marginBottom: 8,
     marginTop: 17,
   },
   input: {
-    minHeight: 50,
+    minHeight: 49,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 11,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 14,
+    paddingVertical: 11,
     fontSize: 14,
-    color: '#172554',
-    backgroundColor: '#FFFFFF',
+    color: COLORS.text,
+    backgroundColor: COLORS.background,
   },
   descriptionInput: {
-    height: 105,
-    paddingTop: 13,
+    height: 102,
+    paddingTop: 12,
+  },
+  dateInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 49,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    backgroundColor: COLORS.background,
+  },
+  dateInput: {
+    flex: 1,
+    fontSize: 14,
+    color: COLORS.text,
+    paddingVertical: 11,
   },
   inputError: {
-    borderColor: '#DC2626',
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerSoft,
   },
-  helperText: {
-    color: '#64748B',
-    fontSize: 11,
+  helperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     marginTop: 6,
   },
+  helperText: {
+    flex: 1,
+    color: COLORS.textMuted,
+    fontSize: 11,
+  },
   errorText: {
-    color: '#DC2626',
+    color: COLORS.danger,
     fontSize: 12,
     marginTop: 6,
   },
   optionsContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 9,
+    gap: 8,
   },
   option: {
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.background,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
   },
   selectedOption: {
-    backgroundColor: '#DBEAFE',
-    borderColor: '#1E3A8A',
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
   optionText: {
-    color: '#475569',
+    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
   selectedOptionText: {
-    color: '#1E3A8A',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   submitErrorBanner: {
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FCA5A5',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.dangerBorder,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginTop: 18,
   },
   submitErrorText: {
-    color: '#B91C1C',
+    flex: 1,
+    color: COLORS.danger,
     fontSize: 12,
     lineHeight: 18,
   },
   submitButton: {
-    backgroundColor: '#1E3A8A',
-    minHeight: 54,
-    borderRadius: 12,
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: COLORS.primary,
+    minHeight: 52,
+    borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 22,
+    ...SHADOWS.card,
   },
   submitButtonDisabled: {
-    opacity: 0.7,
+    opacity: 0.72,
   },
   submitButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },
-  footerText: {
-    textAlign: 'center',
-    color: '#94A3B8',
-    fontSize: 11,
-    marginTop: 22,
-  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 25,
+    paddingHorizontal: 24,
   },
   successCard: {
     width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    paddingHorizontal: 25,
+    maxWidth: 400,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    paddingHorizontal: 24,
     paddingTop: 30,
-    paddingBottom: 25,
+    paddingBottom: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: COLORS.border,
+    ...SHADOWS.elevated,
   },
   successIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#1E3A8A',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: COLORS.foundText,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  checkmark: {
-    color: '#FFFFFF',
-    fontSize: 40,
-    fontWeight: '700',
+    marginBottom: 18,
   },
   successTitle: {
-    color: '#172554',
-    fontSize: 21,
+    color: COLORS.text,
+    fontSize: 20,
     fontWeight: '800',
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   successMessage: {
-    color: '#64748B',
-    fontSize: 14,
-    lineHeight: 22,
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 20,
     textAlign: 'center',
-    marginBottom: 25,
+    marginBottom: 22,
   },
   doneButton: {
     width: '100%',
-    minHeight: 52,
-    backgroundColor: '#1E3A8A',
-    borderRadius: 13,
+    minHeight: 50,
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
   doneButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
 });

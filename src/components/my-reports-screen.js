@@ -1,21 +1,30 @@
-
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  View,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  ScrollView,
-  RefreshControl,
-  StyleSheet,
-  Alert,
+  View,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClaims } from '../context/claims-context';
 import { useReports } from '../context/reports-context';
 import BottomNav from './bottom-nav';
-import { getCategoryIcon } from '../utils/item-helpers';
+import { ReportStatusBadge, TypeBadge } from './status-badges';
+import {
+  COLORS,
+  GRADIENTS,
+  RADIUS,
+  SHADOWS,
+  getCategoryIonicon,
+} from '../constants/campus-theme';
 
 export default function MyReportsScreen() {
   const router = useRouter();
@@ -33,6 +42,8 @@ export default function MyReportsScreen() {
   const { claims, refreshClaims } = useClaims();
 
   const reports = allReports.filter((report) => report.isOwner);
+  const openCount = reports.filter((r) => r.status === 'Open').length;
+  const returnedCount = reports.filter((r) => r.status === 'Returned').length;
 
   const handleMarkReturned = (id, name, pendingClaimsCount) => {
     if (busyReportId) {
@@ -44,32 +55,25 @@ export default function MyReportsScreen() {
         ? `Mark "${name}" as returned? This item still has ${pendingClaimsCount} pending claim ${pendingClaimsCount === 1 ? 'request' : 'requests'} waiting for review in Claims.`
         : `Mark "${name}" as returned?`;
 
-    Alert.alert(
-      'Mark as Returned',
-      message,
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Mark Returned',
-          onPress: async () => {
-            setBusyReportId(id);
-            try {
-              const response = await markReturned(id);
-              if (response?.error) {
-                Alert.alert('Update Failed', response.error);
-                return;
-              }
-              refreshClaims();
-            } finally {
-              setBusyReportId('');
+    Alert.alert('Mark as Returned', message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Mark Returned',
+        onPress: async () => {
+          setBusyReportId(id);
+          try {
+            const response = await markReturned(id);
+            if (response?.error) {
+              Alert.alert('Update Failed', response.error);
+              return;
             }
-          },
+            refreshClaims();
+          } finally {
+            setBusyReportId('');
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const handleDelete = (id, name) => {
@@ -81,10 +85,7 @@ export default function MyReportsScreen() {
       'Delete Report',
       `Are you sure you want to delete "${name}"?`,
       [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
+        { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
@@ -111,26 +112,24 @@ export default function MyReportsScreen() {
       pathname: '/report-details',
       params: {
         id: report.id,
-        name: report.name,
-        category: report.category,
-        location: report.location,
-        date: report.date,
-        type: report.type,
-        description: report.description,
-        status: report.status,
-        isOwner: 'true',
       },
     });
   };
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+      <LinearGradient
+        colors={GRADIENTS.header}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top + 16, 36) }]}
+      >
+        <View style={styles.headerDecor} />
         <Text style={styles.headerTitle}>My Reports</Text>
         <Text style={styles.headerSubtitle}>
-          Manage the items you have reported
+          Track and manage the items you posted
         </Text>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -138,51 +137,76 @@ export default function MyReportsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isLoading && allReports.length > 0}
-            onRefresh={refreshReports}
-            colors={['#1E3A8A']}
-            tintColor="#1E3A8A"
+            onRefresh={() => {
+              refreshReports();
+              refreshClaims();
+            }}
+            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
           />
         }
       >
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
             <Text style={styles.summaryNumber}>{reports.length}</Text>
-            <Text style={styles.summaryLabel}>Total Reports</Text>
+            <Text style={styles.summaryLabel}>Total</Text>
           </View>
 
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryNumber}>
-              {reports.filter((report) => report.status === 'Open').length}
+            <Text style={[styles.summaryNumber, { color: COLORS.openText }]}>
+              {openCount}
             </Text>
             <Text style={styles.summaryLabel}>Open</Text>
           </View>
 
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryNumber}>
-              {reports.filter((report) => report.status === 'Returned').length}
+            <Text style={[styles.summaryNumber, { color: COLORS.foundText }]}>
+              {returnedCount}
             </Text>
             <Text style={styles.summaryLabel}>Returned</Text>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Your Reports</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Your Posted Items</Text>
+          <TouchableOpacity
+            style={styles.newButton}
+            onPress={() => router.push('/report-form')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={15} color={COLORS.primary} />
+            <Text style={styles.newButtonText}>New</Text>
+          </TouchableOpacity>
+        </View>
 
         {error && allReports.length > 0 ? (
           <View style={styles.inlineErrorBanner}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={16}
+              color={COLORS.danger}
+            />
             <Text style={styles.inlineErrorText}>{error}</Text>
             <TouchableOpacity onPress={refreshReports}>
-              <Text style={styles.inlineRetryText}>Try Again</Text>
+              <Text style={styles.inlineRetryText}>Retry</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
         {isLoading && allReports.length === 0 ? (
           <View style={styles.emptyCard}>
-            <ActivityIndicator size="large" color="#1E3A8A" />
+            <ActivityIndicator size="large" color={COLORS.primary} />
             <Text style={styles.emptyText}>Loading your reports...</Text>
           </View>
         ) : error && allReports.length === 0 ? (
           <View style={styles.emptyCard}>
+            <View style={styles.emptyIconError}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={24}
+                color={COLORS.danger}
+              />
+            </View>
             <Text style={styles.emptyTitle}>Could not load reports</Text>
             <Text style={styles.emptyText}>{error}</Text>
             <TouchableOpacity
@@ -195,14 +219,30 @@ export default function MyReportsScreen() {
           </View>
         ) : reports.length === 0 ? (
           <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <Ionicons
+                name="document-text-outline"
+                size={26}
+                color={COLORS.primary}
+              />
+            </View>
             <Text style={styles.emptyTitle}>No Reports Yet</Text>
             <Text style={styles.emptyText}>
-              The reports you submit will appear here.
+              Items you report as Lost or Found will appear here for easy
+              management.
             </Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={() => router.push('/report-form')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.retryButtonText}>Post a Report</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           reports.map((report) => {
             const isBusy = busyReportId === report.id;
+            const isLost = report.type === 'Lost';
             const pendingClaimsCount = claims.filter(
               (claim) =>
                 claim.reportId === report.id &&
@@ -212,129 +252,159 @@ export default function MyReportsScreen() {
 
             return (
               <View key={report.id} style={styles.reportCard}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => openReportDetails(report)}
-              >
-                <View style={styles.cardTopRow}>
-                  <View style={styles.itemIcon}>
-                    <Text style={styles.itemIconText}>
-                      {getCategoryIcon(report.category)}
-                    </Text>
-                  </View>
-
-                  <View style={styles.badges}>
-                    <View
-                      style={[
-                        styles.typeBadge,
-                        report.type === 'Lost'
-                          ? styles.lostBadge
-                          : styles.foundBadge,
-                      ]}
-                    >
-                      <Text
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => openReportDetails(report)}
+                >
+                  <View style={styles.cardBody}>
+                    {report.imageUrl ? (
+                      <Image
+                        source={{ uri: report.imageUrl }}
+                        style={styles.thumbnail}
+                        contentFit="cover"
+                        transition={180}
+                      />
+                    ) : (
+                      <View
                         style={[
-                          styles.typeText,
-                          report.type === 'Lost'
-                            ? styles.lostText
-                            : styles.foundText,
+                          styles.placeholderThumb,
+                          {
+                            backgroundColor: isLost
+                              ? COLORS.lostBg
+                              : COLORS.foundBg,
+                            borderColor: isLost
+                              ? COLORS.lostBorder
+                              : COLORS.foundBorder,
+                          },
                         ]}
                       >
-                        {report.type}
+                        <Ionicons
+                          name={getCategoryIonicon(report.category)}
+                          size={24}
+                          color={isLost ? COLORS.lostText : COLORS.foundText}
+                        />
+                      </View>
+                    )}
+
+                    <View style={styles.cardInfo}>
+                      <Text style={styles.itemName} numberOfLines={1}>
+                        {report.name}
+                      </Text>
+                      <Text style={styles.itemDescription} numberOfLines={2}>
+                        {report.description}
+                      </Text>
+                      <View style={styles.badgeRow}>
+                        <TypeBadge type={report.type} compact />
+                        <ReportStatusBadge status={report.status} compact />
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={styles.detailsRow}>
+                    <View style={styles.detailChip}>
+                      <Ionicons
+                        name="pricetag-outline"
+                        size={11}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.detailText}>{report.category}</Text>
+                    </View>
+                    <View style={styles.detailChip}>
+                      <Ionicons
+                        name="location-outline"
+                        size={11}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.detailText}>{report.location}</Text>
+                    </View>
+                    <View style={styles.detailChip}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={11}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.detailText}>{report.date}</Text>
+                    </View>
+                  </View>
+
+                  {pendingClaimsCount > 0 ? (
+                    <View style={styles.pendingClaimsNote}>
+                      <Ionicons
+                        name="time-outline"
+                        size={13}
+                        color={COLORS.pendingText}
+                      />
+                      <Text style={styles.pendingClaimsNoteText}>
+                        {pendingClaimsCount} pending claim{' '}
+                        {pendingClaimsCount === 1 ? 'request' : 'requests'}
                       </Text>
                     </View>
+                  ) : null}
+                </TouchableOpacity>
 
-                    <View
+                <View style={styles.divider} />
+
+                <View style={styles.actionRow}>
+                  {report.status === 'Open' ? (
+                    <TouchableOpacity
                       style={[
-                        styles.statusBadge,
-                        report.status === 'Returned'
-                          ? styles.returnedBadge
-                          : styles.openBadge,
+                        styles.returnButton,
+                        isBusy && styles.disabledButton,
                       ]}
+                      onPress={() =>
+                        handleMarkReturned(
+                          report.id,
+                          report.name,
+                          pendingClaimsCount
+                        )
+                      }
+                      disabled={Boolean(busyReportId)}
+                      activeOpacity={0.85}
                     >
-                      <Text
-                        style={[
-                          styles.statusText,
-                          report.status === 'Returned'
-                            ? styles.returnedText
-                            : styles.openText,
-                        ]}
-                      >
-                        {report.status}
-                      </Text>
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="checkmark-done-outline"
+                            size={15}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.returnButtonText}>
+                            Mark Returned
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.completedLabel}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={16}
+                        color={COLORS.foundText}
+                      />
+                      <Text style={styles.completedText}>Item Returned</Text>
                     </View>
-                  </View>
-                </View>
+                  )}
 
-                <Text style={styles.itemName}>{report.name}</Text>
-                <Text style={styles.itemDescription}>
-                  {report.description}
-                </Text>
-
-                <View style={styles.detailsRow}>
-                  <Text style={styles.detailText}>{report.category}</Text>
-                  <Text style={styles.detailText}>{report.location}</Text>
-                  <Text style={styles.detailText}>{report.date}</Text>
-                </View>
-
-                {pendingClaimsCount > 0 ? (
-                  <View style={styles.pendingClaimsNote}>
-                    <Text style={styles.pendingClaimsNoteText}>
-                      {pendingClaimsCount} pending claim{' '}
-                      {pendingClaimsCount === 1 ? 'request' : 'requests'}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-
-              <View style={styles.divider} />
-
-              <View style={styles.actionRow}>
-                {report.status === 'Open' ? (
                   <TouchableOpacity
                     style={[
-                      styles.returnButton,
+                      styles.deleteButton,
                       isBusy && styles.disabledButton,
                     ]}
-                    onPress={() =>
-                      handleMarkReturned(
-                        report.id,
-                        report.name,
-                        pendingClaimsCount
-                      )
-                    }
+                    onPress={() => handleDelete(report.id, report.name)}
                     disabled={Boolean(busyReportId)}
                     activeOpacity={0.85}
                   >
-                    {isBusy ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.returnButtonText}>
-                        Mark Returned
-                      </Text>
-                    )}
+                    <Ionicons
+                      name="trash-outline"
+                      size={15}
+                      color={COLORS.danger}
+                    />
+                    <Text style={styles.deleteButtonText}>Delete</Text>
                   </TouchableOpacity>
-                ) : (
-                  <View style={styles.completedLabel}>
-                    <Text style={styles.completedText}>
-                      Item Returned
-                    </Text>
-                  </View>
-                )}
-
-                <TouchableOpacity
-                  style={[
-                    styles.deleteButton,
-                    isBusy && styles.disabledButton,
-                  ]}
-                  onPress={() => handleDelete(report.id, report.name)}
-                  disabled={Boolean(busyReportId)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.deleteButtonText}>Delete</Text>
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
             );
           })
         )}
@@ -348,185 +418,198 @@ export default function MyReportsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.background,
   },
   header: {
-    backgroundColor: '#1E3A8A',
-    paddingBottom: 27,
-    paddingHorizontal: 22,
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+  },
+  headerDecor: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(217, 119, 6, 0.14)',
+    top: -50,
+    right: -40,
   },
   headerTitle: {
     color: '#FFFFFF',
-    fontSize: 25,
+    fontSize: 26,
     fontWeight: '800',
   },
   headerSubtitle: {
-    color: '#DBEAFE',
+    color: COLORS.textOnPrimaryMuted,
     fontSize: 13,
-    marginTop: 6,
+    marginTop: 4,
   },
   scrollContent: {
-    padding: 18,
-    paddingBottom: 25,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 28,
   },
   summaryRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 25,
+    marginBottom: 20,
   },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 15,
-    paddingVertical: 17,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   summaryNumber: {
-    color: '#1E3A8A',
-    fontSize: 23,
+    color: COLORS.primary,
+    fontSize: 22,
     fontWeight: '800',
   },
   summaryLabel: {
-    color: '#64748B',
-    fontSize: 10,
-    marginTop: 5,
-    textAlign: 'center',
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   sectionTitle: {
-    color: '#172554',
-    fontSize: 18,
+    color: COLORS.text,
+    fontSize: 16,
     fontWeight: '800',
-    marginBottom: 14,
+  },
+  newButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  newButtonText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   reportCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 17,
-    marginBottom: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: 14,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
-  cardTopRow: {
+  cardBody: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 12,
   },
-  itemIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#DBEAFE',
+  thumbnail: {
+    width: 72,
+    height: 72,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceAlt,
+  },
+  placeholderThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  itemIconText: {
-    color: '#1E3A8A',
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  badges: {
-    alignItems: 'flex-end',
-    gap: 7,
-  },
-  typeBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  lostBadge: {
-    backgroundColor: '#FEE2E2',
-  },
-  foundBadge: {
-    backgroundColor: '#DCFCE7',
-  },
-  typeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  lostText: {
-    color: '#B91C1C',
-  },
-  foundText: {
-    color: '#15803D',
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  openBadge: {
-    backgroundColor: '#DBEAFE',
-  },
-  returnedBadge: {
-    backgroundColor: '#DCFCE7',
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  openText: {
-    color: '#1E40AF',
-  },
-  returnedText: {
-    color: '#15803D',
+  cardInfo: {
+    flex: 1,
+    justifyContent: 'space-between',
   },
   itemName: {
-    color: '#172554',
-    fontSize: 17,
+    color: COLORS.text,
+    fontSize: 15,
     fontWeight: '800',
-    marginTop: 14,
   },
   itemDescription: {
-    color: '#64748B',
+    color: COLORS.textSecondary,
     fontSize: 12,
-    lineHeight: 19,
-    marginTop: 5,
+    lineHeight: 17,
+    marginTop: 3,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
   },
   detailsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 6,
     marginTop: 12,
   },
+  detailChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.surfaceAlt,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+  },
   detailText: {
-    color: '#64748B',
+    color: COLORS.textSecondary,
     fontSize: 10,
+    fontWeight: '600',
   },
   pendingClaimsNote: {
     marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     alignSelf: 'flex-start',
-    backgroundColor: '#FEF3C7',
+    backgroundColor: COLORS.pendingBg,
+    borderWidth: 1,
+    borderColor: COLORS.pendingBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
   },
   pendingClaimsNoteText: {
-    color: '#92400E',
+    color: COLORS.pendingText,
     fontSize: 11,
     fontWeight: '700',
   },
   divider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
-    marginVertical: 15,
+    backgroundColor: COLORS.surfaceAlt,
+    marginVertical: 12,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 10,
   },
   returnButton: {
     flex: 1,
-    backgroundColor: '#1E3A8A',
-    paddingVertical: 12,
-    borderRadius: 10,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: COLORS.primary,
+    paddingVertical: 11,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   returnButtonText: {
     color: '#FFFFFF',
@@ -535,77 +618,107 @@ const styles = StyleSheet.create({
   },
   completedLabel: {
     flex: 1,
-    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
   },
   completedText: {
-    color: '#15803D',
+    color: COLORS.foundText,
     fontSize: 12,
     fontWeight: '700',
   },
   deleteButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    backgroundColor: '#FEE2E2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 11,
+    paddingHorizontal: 15,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
   },
   deleteButtonText: {
-    color: '#B91C1C',
+    color: COLORS.danger,
     fontSize: 12,
     fontWeight: '700',
   },
   disabledButton: {
     opacity: 0.65,
   },
-  retryButton: {
-    marginTop: 14,
-    backgroundColor: '#1E3A8A',
-    paddingHorizontal: 20,
+  inlineErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.dangerBorder,
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    marginBottom: 12,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
+    gap: 8,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.danger,
+  },
+  inlineRetryText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.surface,
+    paddingVertical: 32,
+    paddingHorizontal: 22,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  emptyIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyIconError: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: COLORS.dangerSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  emptyText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: 6,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  retryButton: {
+    marginTop: 16,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
   },
   retryButtonText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
-  },
-  inlineErrorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FCA5A5',
-    borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  inlineErrorText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#B91C1C',
-  },
-  inlineRetryText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1E3A8A',
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    padding: 25,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  emptyTitle: {
-    color: '#172554',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  emptyText: {
-    color: '#64748B',
-    fontSize: 12,
-    marginTop: 8,
-    textAlign: 'center',
   },
 });
