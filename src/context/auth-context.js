@@ -120,6 +120,10 @@ export function AuthProvider({ children }) {
         };
       }
 
+      if (data?.session) {
+        setSession(data.session);
+      }
+
       return {
         user: data?.user || null,
         session: data?.session || null,
@@ -152,6 +156,8 @@ export function AuthProvider({ children }) {
         return { error: 'Could not start a session. Please try again.' };
       }
 
+      setSession(data.session);
+
       return {
         user: data.user,
         session: data.session,
@@ -170,6 +176,12 @@ export function AuthProvider({ children }) {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) {
+        const message = String(error.message || '').toLowerCase();
+        if (message.includes('session missing') || message.includes('jwt')) {
+          await supabase.auth.signOut({ scope: 'local' });
+          setSession(null);
+          return { error: null };
+        }
         return { error: formatAuthError(error) };
       }
       setSession(null);

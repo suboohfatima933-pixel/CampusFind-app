@@ -34,14 +34,19 @@ export default function MyReportsScreen() {
 
   const reports = allReports.filter((report) => report.isOwner);
 
-  const handleMarkReturned = (id, name) => {
+  const handleMarkReturned = (id, name, pendingClaimsCount) => {
     if (busyReportId) {
       return;
     }
 
+    const message =
+      pendingClaimsCount > 0
+        ? `Mark "${name}" as returned? This item still has ${pendingClaimsCount} pending claim ${pendingClaimsCount === 1 ? 'request' : 'requests'} waiting for review in Claims.`
+        : `Mark "${name}" as returned?`;
+
     Alert.alert(
       'Mark as Returned',
-      `Mark "${name}" as returned?`,
+      message,
       [
         {
           text: 'Cancel',
@@ -282,7 +287,13 @@ export default function MyReportsScreen() {
                       styles.returnButton,
                       isBusy && styles.disabledButton,
                     ]}
-                    onPress={() => handleMarkReturned(report.id, report.name)}
+                    onPress={() =>
+                      handleMarkReturned(
+                        report.id,
+                        report.name,
+                        pendingClaimsCount
+                      )
+                    }
                     disabled={Boolean(busyReportId)}
                     activeOpacity={0.85}
                   >

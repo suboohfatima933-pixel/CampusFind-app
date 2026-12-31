@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Keyboard,
@@ -18,7 +17,6 @@ import { useAuth } from "../context/auth-context";
 import { validateAuthForm } from "../utils/validation";
 
 export default function AuthScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { signIn, signUp } = useAuth();
 
@@ -79,10 +77,7 @@ export default function AuthScreen() {
 
         if (response.error) {
           setAuthError(response.error);
-          return;
         }
-
-        router.replace("/home");
         return;
       }
 
@@ -101,11 +96,6 @@ export default function AuthScreen() {
         setIsLogin(true);
         setPassword("");
         setAuthMessage(response.message);
-        return;
-      }
-
-      if (response.session) {
-        router.replace("/home");
       }
     } finally {
       setSubmitting(false);

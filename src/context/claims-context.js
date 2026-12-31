@@ -238,23 +238,31 @@ export function ClaimsProvider({ children }) {
         }
 
         const reportResult = await markReturned(targetClaim.reportId);
-        if (reportResult?.error) {
+        const reportMarkedReturned = !reportResult?.error;
+        if (!reportMarkedReturned) {
           warnings.push('The report could not be marked as Returned automatically.');
         }
 
         setClaims((current) =>
           current.map((claim) => {
             if (claim.id === claimId) {
-              return { ...mapped, itemStatus: 'Returned' };
+              return {
+                ...mapped,
+                itemStatus: reportMarkedReturned ? 'Returned' : claim.itemStatus,
+              };
             }
             if (
               !rejectOthersError &&
               claim.reportId === targetClaim.reportId &&
               claim.status === 'Pending'
             ) {
-              return { ...claim, status: 'Rejected', itemStatus: 'Returned' };
+              return {
+                ...claim,
+                status: 'Rejected',
+                itemStatus: reportMarkedReturned ? 'Returned' : claim.itemStatus,
+              };
             }
-            if (claim.reportId === targetClaim.reportId) {
+            if (claim.reportId === targetClaim.reportId && reportMarkedReturned) {
               return { ...claim, itemStatus: 'Returned' };
             }
             return claim;
