@@ -1,45 +1,47 @@
-
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
   ScrollView,
   StyleSheet,
-  Alert,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useClaims } from '../context/claims-context';
+import { getCategoryIcon } from '../utils/item-helpers';
 import BottomNav from './bottom-nav';
-
-const initialRequests = [
-  {
-    id: '1',
-    itemName: 'Blue Water Bottle',
-    claimant: 'Ali Ahmed',
-    date: 'Dec 04, 2026',
-    description:
-      'I lost my blue water bottle near the library. It has a small sticker on the side.',
-  },
-  {
-    id: '2',
-    itemName: 'Blue Water Bottle',
-    claimant: 'Sara Khan',
-    date: 'Dec 04, 2026',
-    description:
-      'This is my bottle. It has my initials written on the bottom.',
-  },
-];
 
 export default function ClaimsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [requests, setRequests] = useState(initialRequests);
+  const { claims, isLoading, error, refreshClaims, decideClaim } = useClaims();
+  const [busyClaimId, setBusyClaimId] = useState('');
 
-  const handleRequest = (id, action, claimant) => {
+  const incomingRequests = claims.filter((claim) => claim.isIncoming);
+  const pendingCount = incomingRequests.filter(
+    (claim) => claim.status === 'Pending'
+  ).length;
+  const approvedCount = incomingRequests.filter(
+    (claim) => claim.status === 'Approved'
+  ).length;
+  const rejectedCount = incomingRequests.filter(
+    (claim) => claim.status === 'Rejected'
+  ).length;
+
+  const handleRequest = (request, action) => {
+    if (busyClaimId || request.status !== 'Pending') {
+      return;
+    }
+
+    const nextStatus = action === 'Approve' ? 'Approved' : 'Rejected';
+
     Alert.alert(
       `${action} Claim`,
-      `Are you sure you want to ${action.toLowerCase()} ${claimant}'s claim?`,
+      `Are you sure you want to ${action.toLowerCase()} ${request.claimantName}'s claim for "${request.itemName}"?`,
       [
         {
           text: 'Cancel',
@@ -48,18 +50,35 @@ export default function ClaimsScreen() {
         {
           text: action,
           style: action === 'Reject' ? 'destructive' : 'default',
-          onPress: () => {
-            setRequests((current) =>
-              current.filter((request) => request.id !== id)
-            );
-            Alert.alert(
-              'Request Updated',
-              `The claim has been ${action.toLowerCase()}ed.`
-            );
+          onPress: async () => {
+            setBusyClaimId(request.id);
+            try {
+              const response = await decideClaim(request.id, nextStatus);
+              if (response?.error) {
+                Alert.alert('Update Failed', response.error);
+                return;
+              }
+              Alert.alert(
+                'Request Updated',
+                `The claim has been ${nextStatus.toLowerCase()}.`
+              );
+            } finally {
+              setBusyClaimId('');
+            }
           },
         },
       ]
     );
+  };
+
+  const openReport = (request) => {
+    if (!request.reportId) {
+      return;
+    }
+    router.push({
+      pathname: '/report-details',
+      params: { id: request.reportId },
+    });
   };
 
   const handleLogout = () => {
@@ -88,82 +107,178 @@ export default function ClaimsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading && claims.length > 0}
+            onRefresh={refreshClaims}
+            colors={['#1E3A8A']}
+            tintColor="#1E3A8A"
+          />
+        }
       >
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryNumber}>{requests.length}</Text>
-          <Text style={styles.summaryLabel}>Pending Requests</Text>
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryNumber}>{pendingCount}</Text>
+            <Text style={styles.summaryLabel}>Pending</Text>
+          </View>
+
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryNumber}>{approvedCount}</Text>
+            <Text style={styles.summaryLabel}>Approved</Text>
+          </View>
+
+          <View style={styles.summaryCard}>
+            <Text style={styles.summaryNumber}>{rejectedCount}</Text>
+            <Text style={styles.summaryLabel}>Rejected</Text>
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Received Requests</Text>
 
-        {requests.length === 0 ? (
+        {isLoading && claims.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>No Pending Requests</Text>
+            <ActivityIndicator size="large" color="#1E3A8A" />
+            <Text style={styles.emptyText}>Loading claim requests...</Text>
+          </View>
+        ) : error && claims.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Could not load requests</Text>
+            <Text style={styles.emptyText}>{error}</Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={refreshClaims}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : incomingRequests.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No Claim Requests Yet</Text>
             <Text style={styles.emptyText}>
               New claim requests for your found items will appear here.
             </Text>
           </View>
         ) : (
-          requests.map((request) => (
-            <View key={request.id} style={styles.requestCard}>
-              <View style={styles.itemHeader}>
-                <View style={styles.itemIcon}>
-                  <Text style={styles.itemIconText}>F</Text>
-                </View>
+          incomingRequests.map((request) => {
+            const isBusy = busyClaimId === request.id;
 
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>{request.itemName}</Text>
-                  <Text style={styles.itemLabel}>Found Item</Text>
-                </View>
-
-                <View style={styles.pendingBadge}>
-                  <Text style={styles.pendingText}>Pending</Text>
-                </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              <Text style={styles.detailLabel}>Claimant</Text>
-              <Text style={styles.claimantName}>{request.claimant}</Text>
-
-              <Text style={styles.detailLabel}>Claim Description</Text>
-              <Text style={styles.description}>
-                {request.description}
-              </Text>
-
-              <Text style={styles.dateText}>{request.date}</Text>
-
-              <View style={styles.actionRow}>
+            return (
+              <View key={request.id} style={styles.requestCard}>
                 <TouchableOpacity
-                  style={styles.approveButton}
-                  onPress={() =>
-                    handleRequest(
-                      request.id,
-                      'Approve',
-                      request.claimant
-                    )
-                  }
-                  activeOpacity={0.85}
+                  style={styles.itemHeader}
+                  onPress={() => openReport(request)}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.approveButtonText}>Approve</Text>
+                  <View style={styles.itemIcon}>
+                    <Text style={styles.itemIconText}>
+                      {getCategoryIcon(request.itemCategory)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.itemInfo}>
+                    <Text style={styles.itemName}>{request.itemName}</Text>
+                    <Text style={styles.itemLabel}>
+                      Found Item · {request.itemLocation}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      request.status === 'Approved'
+                        ? styles.approvedBadge
+                        : request.status === 'Rejected'
+                          ? styles.rejectedBadge
+                          : styles.pendingBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        request.status === 'Approved'
+                          ? styles.approvedText
+                          : request.status === 'Rejected'
+                            ? styles.rejectedText
+                            : styles.pendingText,
+                      ]}
+                    >
+                      {request.status}
+                    </Text>
+                  </View>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.rejectButton}
-                  onPress={() =>
-                    handleRequest(
-                      request.id,
-                      'Reject',
-                      request.claimant
-                    )
-                  }
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.rejectButtonText}>Reject</Text>
-                </TouchableOpacity>
+                <View style={styles.divider} />
+
+                <Text style={styles.detailLabel}>Claimant</Text>
+                <Text style={styles.claimantName}>{request.claimantName}</Text>
+                {request.claimantEmail ? (
+                  <Text style={styles.claimantEmail}>
+                    {request.claimantEmail}
+                  </Text>
+                ) : null}
+
+                <Text style={styles.detailLabel}>Claim Description</Text>
+                <Text style={styles.description}>{request.description}</Text>
+
+                <Text style={styles.dateText}>{request.date}</Text>
+
+                {request.status === 'Pending' ? (
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.approveButton,
+                        busyClaimId && styles.disabledButton,
+                      ]}
+                      onPress={() => handleRequest(request, 'Approve')}
+                      disabled={Boolean(busyClaimId)}
+                      activeOpacity={0.85}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.approveButtonText}>Approve</Text>
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.rejectButton,
+                        busyClaimId && styles.disabledButton,
+                      ]}
+                      onPress={() => handleRequest(request, 'Reject')}
+                      disabled={Boolean(busyClaimId)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.rejectButtonText}>Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.decisionBanner,
+                      request.status === 'Approved'
+                        ? styles.approvedBadge
+                        : styles.rejectedBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.decisionText,
+                        request.status === 'Approved'
+                          ? styles.approvedText
+                          : styles.rejectedText,
+                      ]}
+                    >
+                      {request.status === 'Approved'
+                        ? 'You approved this claim request.'
+                        : 'You rejected this claim request.'}
+                    </Text>
+                  </View>
+                )}
               </View>
-            </View>
-          ))
+            );
+          })
         )}
 
         <TouchableOpacity
@@ -206,24 +321,31 @@ const styles = StyleSheet.create({
     padding: 18,
     paddingBottom: 25,
   },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 25,
+  },
   summaryCard: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
     borderRadius: 15,
     paddingVertical: 17,
+    paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 25,
   },
   summaryNumber: {
     color: '#1E3A8A',
-    fontSize: 25,
+    fontSize: 23,
     fontWeight: '800',
   },
   summaryLabel: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 10,
     marginTop: 5,
+    textAlign: 'center',
   },
   sectionTitle: {
     color: '#172554',
@@ -271,16 +393,32 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 4,
   },
-  pendingBadge: {
-    backgroundColor: '#FEF3C7',
+  statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 20,
   },
-  pendingText: {
-    color: '#92400E',
+  pendingBadge: {
+    backgroundColor: '#FEF3C7',
+  },
+  approvedBadge: {
+    backgroundColor: '#DCFCE7',
+  },
+  rejectedBadge: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusText: {
     fontSize: 10,
     fontWeight: '700',
+  },
+  pendingText: {
+    color: '#92400E',
+  },
+  approvedText: {
+    color: '#15803D',
+  },
+  rejectedText: {
+    color: '#B91C1C',
   },
   divider: {
     height: 1,
@@ -298,6 +436,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     marginTop: 5,
+  },
+  claimantEmail: {
+    color: '#64748B',
+    fontSize: 12,
+    marginTop: 2,
   },
   description: {
     color: '#475569',
@@ -339,11 +482,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  disabledButton: {
+    opacity: 0.65,
+  },
+  decisionBanner: {
+    marginTop: 16,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  decisionText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     padding: 25,
     borderRadius: 16,
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   emptyTitle: {
     color: '#172554',
@@ -356,6 +515,18 @@ const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  retryButton: {
+    marginTop: 14,
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   logoutButton: {
     backgroundColor: '#FEE2E2',
