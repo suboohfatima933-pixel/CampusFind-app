@@ -18,14 +18,20 @@ function AppNavigator() {
     }
 
     const currentRoute = segments[0];
-    const isAuthRoute = !currentRoute || currentRoute === 'index';
+    const isAuthRoute =
+      !currentRoute || currentRoute === 'index' || currentRoute === 'auth';
 
     if (!session && !isAuthRoute) {
       router.replace('/');
     }
   }, [session, isLoading, segments, router]);
 
-  if (isLoading && segments.length > 0 && segments[0] !== 'index') {
+  if (
+    isLoading &&
+    segments.length > 0 &&
+    segments[0] !== 'index' &&
+    segments[0] !== 'auth'
+  ) {
     return <SplashScreen />;
   }
 
@@ -36,6 +42,7 @@ function AppNavigator() {
       }}
     >
       <Stack.Screen name="index" options={{ animation: 'fade' }} />
+      <Stack.Screen name="auth/callback" options={{ animation: 'fade' }} />
       <Stack.Screen name="home" options={{ animation: 'none' }} />
       <Stack.Screen name="my-reports" options={{ animation: 'none' }} />
       <Stack.Screen name="claims" options={{ animation: 'none' }} />

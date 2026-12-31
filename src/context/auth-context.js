@@ -1,5 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import * as Linking from 'expo-linking';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  getAuthRedirectUrl,
+  parseAuthCallbackUrl,
+} from '../utils/auth-redirect';
 
 const AuthContext = createContext(null);
 
@@ -33,6 +45,98 @@ const formatAuthError = (error) => {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [isLoading, setIsLoading] = useState(isSupabaseConfigured);
+  const [isHandlingAuthLink, setIsHandlingAuthLink] = useState(false);
+  const [authCallbackError, setAuthCallbackError] = useState('');
+  const [authCallbackMessage, setAuthCallbackMessage] = useState('');
+  const handledAuthUrlsRef = useRef(new Set());
+
+  const clearAuthCallbackNotice = useCallback(() => {
+    setAuthCallbackError('');
+    setAuthCallbackMessage('');
+  }, []);
+
+  const handleAuthRedirectUrl = useCallback(async (url) => {
+    if (!supabase || !url) {
+      return;
+    }
+
+    const parsed = parseAuthCallbackUrl(url);
+    if (!parsed.isAuthCallback) {
+      return;
+    }
+
+    if (handledAuthUrlsRef.current.has(url)) {
+      return;
+    }
+    handledAuthUrlsRef.current.add(url);
+
+    setIsHandlingAuthLink(true);
+    setAuthCallbackError('');
+    setAuthCallbackMessage('');
+
+    try {
+      if (parsed.error || parsed.errorCode) {
+        if (parsed.errorCode === 'otp_expired') {
+          setAuthCallbackError(
+            'This confirmation link is invalid or has expired. If your email app scanned the link automatically, try logging in with your email and password first.'
+          );
+          return;
+        }
+
+        setAuthCallbackError(
+          parsed.errorDescription ||
+            'Email confirmation could not be completed. Please try again.'
+        );
+        return;
+      }
+
+      if (parsed.accessToken && parsed.refreshToken) {
+        const { data, error } = await supabase.auth.setSession({
+          access_token: parsed.accessToken,
+          refresh_token: parsed.refreshToken,
+        });
+
+        if (error) {
+          setAuthCallbackError(formatAuthError(error));
+          return;
+        }
+
+        if (data?.session) {
+          setSession(data.session);
+          return;
+        }
+
+        setAuthCallbackMessage(
+          'Your email has been confirmed. Please log in with your email and password.'
+        );
+        return;
+      }
+
+      if (parsed.code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(
+          parsed.code
+        );
+
+        if (error) {
+          setAuthCallbackError(formatAuthError(error));
+          return;
+        }
+
+        if (data?.session) {
+          setSession(data.session);
+          return;
+        }
+
+        setAuthCallbackMessage(
+          'Your email has been confirmed. Please log in with your email and password.'
+        );
+      }
+    } catch (err) {
+      setAuthCallbackError(formatAuthError(err));
+    } finally {
+      setIsHandlingAuthLink(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -42,20 +146,32 @@ export function AuthProvider({ children }) {
 
     let isMounted = true;
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
+    const initializeAuth = async () => {
+      try {
+        const [{ data }, initialUrl] = await Promise.all([
+          supabase.auth.getSession(),
+          Linking.getInitialURL(),
+        ]);
+
         if (isMounted) {
           setSession(data?.session || null);
-          setIsLoading(false);
         }
-      })
-      .catch(() => {
+
+        if (initialUrl && isMounted) {
+          await handleAuthRedirectUrl(initialUrl);
+        }
+      } catch {
         if (isMounted) {
           setSession(null);
+        }
+      } finally {
+        if (isMounted) {
           setIsLoading(false);
         }
-      });
+      }
+    };
+
+    initializeAuth();
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (_event, nextSession) => {
@@ -65,11 +181,18 @@ export function AuthProvider({ children }) {
       }
     );
 
+    const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
+      if (isMounted && url) {
+        handleAuthRedirectUrl(url);
+      }
+    });
+
     return () => {
       isMounted = false;
       authListener?.subscription?.unsubscribe();
+      linkingSubscription?.remove();
     };
-  }, []);
+  }, [handleAuthRedirectUrl]);
 
   const signUp = async ({ fullName, email, password }) => {
     if (!supabase) {
@@ -88,10 +211,12 @@ export function AuthProvider({ children }) {
     }
 
     try {
+      const emailRedirectTo = getAuthRedirectUrl();
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password,
         options: {
+          emailRedirectTo,
           data: {
             full_name: trimmedName,
           },
@@ -207,6 +332,10 @@ export function AuthProvider({ children }) {
         user,
         session,
         isLoading,
+        isHandlingAuthLink,
+        authCallbackError,
+        authCallbackMessage,
+        clearAuthCallbackNotice,
         isConfigured: isSupabaseConfigured,
         signIn,
         signUp,
