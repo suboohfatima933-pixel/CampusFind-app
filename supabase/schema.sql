@@ -1,3 +1,4 @@
+
 create table if not exists public.reports (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -100,3 +101,7 @@ create policy "claims_update_owner"
     auth.uid() = report_owner_id
     and status in ('Approved', 'Rejected')
   );
+
+revoke update on table public.claims from authenticated;
+
+grant update (status) on table public.claims to authenticated;

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useClaims } from '../context/claims-context';
 
 const NAV_ITEMS = [
   { key: 'home', label: 'Home', icon: '⌂', route: '/home' },
@@ -12,6 +13,11 @@ const NAV_ITEMS = [
 export default function BottomNav({ activeRoute }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { claims } = useClaims();
+
+  const pendingClaimsCount = claims.filter(
+    (claim) => claim.isIncoming && claim.status === 'Pending'
+  ).length;
 
   const handlePress = (item) => {
     if (item.key === activeRoute) {
@@ -39,9 +45,18 @@ export default function BottomNav({ activeRoute }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
           >
-            <Text style={[styles.navIcon, isActive && styles.activeNavIcon]}>
-              {item.icon}
-            </Text>
+            <View style={styles.iconContainer}>
+              <Text style={[styles.navIcon, isActive && styles.activeNavIcon]}>
+                {item.icon}
+              </Text>
+              {item.key === 'claims' && pendingClaimsCount > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {pendingClaimsCount > 9 ? '9+' : pendingClaimsCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={[styles.navText, isActive && styles.activeNavText]}>
               {item.label}
             </Text>
@@ -68,6 +83,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 2,
+  },
+  iconContainer: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -12,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   navIcon: {
     color: '#94A3B8',

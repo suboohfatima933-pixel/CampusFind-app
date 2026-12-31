@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClaims } from '../context/claims-context';
+import { useReports } from '../context/reports-context';
 import { getCategoryIcon } from '../utils/item-helpers';
 import BottomNav from './bottom-nav';
 
@@ -19,7 +20,13 @@ export default function ClaimsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { claims, isLoading, error, refreshClaims, decideClaim } = useClaims();
+  const { refreshReports } = useReports();
   const [busyClaimId, setBusyClaimId] = useState('');
+
+  const handleRefresh = () => {
+    refreshClaims();
+    refreshReports();
+  };
 
   const incomingRequests = claims.filter((claim) => claim.isIncoming);
   const pendingCount = incomingRequests.filter(
@@ -58,9 +65,18 @@ export default function ClaimsScreen() {
                 Alert.alert('Update Failed', response.error);
                 return;
               }
+              if (response?.warning) {
+                Alert.alert(
+                  'Claim Approved with Warning',
+                  `The claim was approved. ${response.warning}`
+                );
+                return;
+              }
               Alert.alert(
                 'Request Updated',
-                `The claim has been ${nextStatus.toLowerCase()}.`
+                nextStatus === 'Approved'
+                  ? 'The claim has been approved and the item is now marked as Returned.'
+                  : 'The claim has been rejected.'
               );
             } finally {
               setBusyClaimId('');
@@ -110,7 +126,7 @@ export default function ClaimsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isLoading && claims.length > 0}
-            onRefresh={refreshClaims}
+            onRefresh={handleRefresh}
             colors={['#1E3A8A']}
             tintColor="#1E3A8A"
           />

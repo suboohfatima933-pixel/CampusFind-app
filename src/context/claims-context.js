@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './auth-context';
+import { useReports } from './reports-context';
 import { formatDisplayDate } from '../utils/item-helpers';
 
 const ClaimsContext = createContext(null);
@@ -55,6 +56,7 @@ const formatClaimsError = (error, fallbackMessage) => {
 
 export function ClaimsProvider({ children }) {
   const { user } = useAuth();
+  const { markReturned } = useReports();
   const [claims, setClaims] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -219,10 +221,57 @@ export function ClaimsProvider({ children }) {
       }
 
       const mapped = mapClaimRow(data, user.id);
+
+      if (decision === 'Approved') {
+        const warnings = [];
+
+        const { error: rejectOthersError } = await supabase
+          .from('claims')
+          .update({ status: 'Rejected' })
+          .eq('report_id', targetClaim.reportId)
+          .eq('report_owner_id', user.id)
+          .eq('status', 'Pending')
+          .neq('id', claimId);
+
+        if (rejectOthersError) {
+          warnings.push('Other pending claims for this item could not be updated automatically.');
+        }
+
+        const reportResult = await markReturned(targetClaim.reportId);
+        if (reportResult?.error) {
+          warnings.push('The report could not be marked as Returned automatically.');
+        }
+
+        setClaims((current) =>
+          current.map((claim) => {
+            if (claim.id === claimId) {
+              return { ...mapped, itemStatus: 'Returned' };
+            }
+            if (
+              !rejectOthersError &&
+              claim.reportId === targetClaim.reportId &&
+              claim.status === 'Pending'
+            ) {
+              return { ...claim, status: 'Rejected', itemStatus: 'Returned' };
+            }
+            if (claim.reportId === targetClaim.reportId) {
+              return { ...claim, itemStatus: 'Returned' };
+            }
+            return claim;
+          })
+        );
+
+        return {
+          claim: mapped,
+          error: null,
+          warning: warnings.length > 0 ? warnings.join(' ') : '',
+        };
+      }
+
       setClaims((current) =>
         current.map((claim) => (claim.id === claimId ? mapped : claim))
       );
-      return { claim: mapped, error: null };
+      return { claim: mapped, error: null, warning: '' };
     } catch (err) {
       return {
         error: formatClaimsError(

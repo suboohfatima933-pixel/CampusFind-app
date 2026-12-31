@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useClaims } from '../context/claims-context';
 import { useReports } from '../context/reports-context';
 import BottomNav from './bottom-nav';
 import { getCategoryIcon } from '../utils/item-helpers';
@@ -29,6 +30,7 @@ export default function MyReportsScreen() {
     markReturned,
     deleteReport,
   } = useReports();
+  const { claims, refreshClaims } = useClaims();
 
   const reports = allReports.filter((report) => report.isOwner);
 
@@ -53,7 +55,9 @@ export default function MyReportsScreen() {
               const response = await markReturned(id);
               if (response?.error) {
                 Alert.alert('Update Failed', response.error);
+                return;
               }
+              refreshClaims();
             } finally {
               setBusyReportId('');
             }
@@ -85,7 +89,9 @@ export default function MyReportsScreen() {
               const response = await deleteReport(id);
               if (response?.error) {
                 Alert.alert('Delete Failed', response.error);
+                return;
               }
+              refreshClaims();
             } finally {
               setBusyReportId('');
             }
@@ -183,6 +189,12 @@ export default function MyReportsScreen() {
         ) : (
           reports.map((report) => {
             const isBusy = busyReportId === report.id;
+            const pendingClaimsCount = claims.filter(
+              (claim) =>
+                claim.reportId === report.id &&
+                claim.isIncoming &&
+                claim.status === 'Pending'
+            ).length;
 
             return (
               <View key={report.id} style={styles.reportCard}>
@@ -250,6 +262,15 @@ export default function MyReportsScreen() {
                   <Text style={styles.detailText}>{report.location}</Text>
                   <Text style={styles.detailText}>{report.date}</Text>
                 </View>
+
+                {pendingClaimsCount > 0 ? (
+                  <View style={styles.pendingClaimsNote}>
+                    <Text style={styles.pendingClaimsNoteText}>
+                      {pendingClaimsCount} pending claim{' '}
+                      {pendingClaimsCount === 1 ? 'request' : 'requests'}
+                    </Text>
+                  </View>
+                ) : null}
               </TouchableOpacity>
 
               <View style={styles.divider} />
@@ -455,6 +476,19 @@ const styles = StyleSheet.create({
   detailText: {
     color: '#64748B',
     fontSize: 10,
+  },
+  pendingClaimsNote: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  pendingClaimsNoteText: {
+    color: '#92400E',
+    fontSize: 11,
+    fontWeight: '700',
   },
   divider: {
     height: 1,

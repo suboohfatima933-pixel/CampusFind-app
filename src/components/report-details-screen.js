@@ -25,7 +25,7 @@ export default function ReportDetailsScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const { reports, isLoading, markReturned, deleteReport } = useReports();
-  const { claims, submitClaim } = useClaims();
+  const { claims, submitClaim, refreshClaims } = useClaims();
 
   const [busyAction, setBusyAction] = useState('');
   const [claimModalVisible, setClaimModalVisible] = useState(false);
@@ -85,7 +85,9 @@ export default function ReportDetailsScreen() {
               const response = await markReturned(report.id);
               if (response?.error) {
                 Alert.alert('Update Failed', response.error);
+                return;
               }
+              refreshClaims();
             } finally {
               setBusyAction('');
             }
@@ -119,6 +121,7 @@ export default function ReportDetailsScreen() {
                 Alert.alert('Delete Failed', response.error);
                 return;
               }
+              refreshClaims();
               handleBack();
             } finally {
               setBusyAction('');
@@ -132,6 +135,16 @@ export default function ReportDetailsScreen() {
   const existingClaim = report?.id
     ? claims.find((claim) => claim.reportId === report.id && claim.isMine)
     : null;
+
+  const incomingPendingCount =
+    report?.id && report.isOwner
+      ? claims.filter(
+          (claim) =>
+            claim.reportId === report.id &&
+            claim.isIncoming &&
+            claim.status === 'Pending'
+        ).length
+      : 0;
 
   const openClaimModal = () => {
     setClaimError('');
@@ -339,6 +352,19 @@ export default function ReportDetailsScreen() {
                 </View>
               ) : null}
             </View>
+
+            {report.isOwner && incomingPendingCount > 0 ? (
+              <TouchableOpacity
+                style={styles.pendingClaimsBanner}
+                onPress={() => router.replace('/claims')}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.pendingClaimsBannerText}>
+                  {incomingPendingCount} pending claim{' '}
+                  {incomingPendingCount === 1 ? 'request' : 'requests'} · Tap to review
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             {report.isOwner && report.id ? (
               <View style={styles.ownerActions}>
@@ -775,6 +801,22 @@ const styles = StyleSheet.create({
   },
   returnedBannerText: {
     color: '#15803D',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  pendingClaimsBanner: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 13,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    marginTop: 17,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  pendingClaimsBannerText: {
+    color: '#92400E',
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
