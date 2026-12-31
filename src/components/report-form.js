@@ -135,6 +135,7 @@ export default function ReportForm() {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
     >
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -192,6 +193,8 @@ export default function ReportForm() {
             placeholder="Enter item name"
             placeholderTextColor="#94A3B8"
             value={itemName}
+            maxLength={80}
+            editable={!submitting}
             onChangeText={(value) => {
               setItemName(value);
               clearFieldError('itemName');
@@ -211,6 +214,8 @@ export default function ReportForm() {
             placeholder="Describe the item..."
             placeholderTextColor="#94A3B8"
             value={description}
+            maxLength={500}
+            editable={!submitting}
             onChangeText={(value) => {
               setDescription(value);
               clearFieldError('description');
@@ -249,6 +254,7 @@ export default function ReportForm() {
             placeholder="DD/MM/YYYY"
             placeholderTextColor="#94A3B8"
             value={date}
+            editable={!submitting}
             onChangeText={(value) => {
               setDate(value);
               clearFieldError('date');

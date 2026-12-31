@@ -172,6 +172,7 @@ export default function AuthScreen() {
                 placeholder="Enter your full name"
                 placeholderTextColor="#94A3B8"
                 value={name}
+                editable={!submitting}
                 onChangeText={(value) => {
                   setName(value);
                   clearFieldError("name");
@@ -194,6 +195,7 @@ export default function AuthScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               value={email}
+              editable={!submitting}
               onChangeText={(value) => {
                 setEmail(value);
                 clearFieldError("email");
@@ -215,6 +217,7 @@ export default function AuthScreen() {
               placeholderTextColor="#94A3B8"
               secureTextEntry
               value={password}
+              editable={!submitting}
               onChangeText={(value) => {
                 setPassword(value);
                 clearFieldError("password");

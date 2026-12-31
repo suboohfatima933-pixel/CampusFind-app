@@ -173,6 +173,15 @@ export default function ClaimsScreen() {
 
         <Text style={styles.sectionTitle}>Received Requests</Text>
 
+        {error && claims.length > 0 ? (
+          <View style={styles.inlineErrorBanner}>
+            <Text style={styles.inlineErrorText}>{error}</Text>
+            <TouchableOpacity onPress={handleRefresh}>
+              <Text style={styles.inlineRetryText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {isLoading && claims.length === 0 ? (
           <View style={styles.emptyCard}>
             <ActivityIndicator size="large" color="#1E3A8A" />
@@ -581,6 +590,29 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  inlineErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 12,
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#B91C1C',
+  },
+  inlineRetryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E3A8A',
   },
   accountCard: {
     backgroundColor: '#FFFFFF',
