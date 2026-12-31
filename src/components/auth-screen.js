@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import {
+  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -13,19 +14,25 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../context/auth-context";
 import { validateAuthForm } from "../utils/validation";
 
 export default function AuthScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { signIn, signUp } = useAuth();
 
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
+  const [authError, setAuthError] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const clearFieldError = (field) => {
+    setAuthError("");
     setErrors((current) => {
       if (!current[field]) {
         return current;
@@ -37,21 +44,72 @@ export default function AuthScreen() {
   };
 
   const switchMode = (loginMode) => {
+    if (submitting) {
+      return;
+    }
     setIsLogin(loginMode);
     setErrors({});
+    setAuthError("");
+    setAuthMessage("");
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (submitting) {
+      return;
+    }
+
     const result = validateAuthForm({ isLogin, name, email, password });
 
     if (!result.isValid) {
       setErrors(result.errors);
+      setAuthError("");
+      setAuthMessage("");
       return;
     }
 
     setErrors({});
+    setAuthError("");
+    setAuthMessage("");
     Keyboard.dismiss();
-    router.replace("/home");
+    setSubmitting(true);
+
+    try {
+      if (isLogin) {
+        const response = await signIn({ email, password });
+
+        if (response.error) {
+          setAuthError(response.error);
+          return;
+        }
+
+        router.replace("/home");
+        return;
+      }
+
+      const response = await signUp({
+        fullName: name,
+        email,
+        password,
+      });
+
+      if (response.error) {
+        setAuthError(response.error);
+        return;
+      }
+
+      if (response.needsConfirmation) {
+        setIsLogin(true);
+        setPassword("");
+        setAuthMessage(response.message);
+        return;
+      }
+
+      if (response.session) {
+        router.replace("/home");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -179,10 +237,34 @@ export default function AuthScreen() {
             ) : null}
           </View>
 
-          <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-            <Text style={styles.submitButtonText}>
-              {isLogin ? "Login" : "Create Account"}
-            </Text>
+          {authError ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>{authError}</Text>
+            </View>
+          ) : null}
+
+          {authMessage ? (
+            <View style={styles.infoBanner}>
+              <Text style={styles.infoBannerText}>{authMessage}</Text>
+            </View>
+          ) : null}
+
+          <TouchableOpacity
+            style={[
+              styles.submitButton,
+              submitting && styles.submitButtonDisabled,
+            ]}
+            onPress={handleSubmit}
+            disabled={submitting}
+            activeOpacity={0.85}
+          >
+            {submitting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitButtonText}>
+                {isLogin ? "Login" : "Create Account"}
+              </Text>
+            )}
           </TouchableOpacity>
 
           <View style={styles.footer}>
@@ -323,6 +405,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 6,
   },
+  errorBanner: {
+    backgroundColor: "#FEE2E2",
+    borderColor: "#FCA5A5",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  errorBannerText: {
+    color: "#B91C1C",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  infoBanner: {
+    backgroundColor: "#DBEAFE",
+    borderColor: "#93C5FD",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  infoBannerText: {
+    color: "#1E3A8A",
+    fontSize: 12,
+    lineHeight: 18,
+  },
   submitButton: {
     backgroundColor: "#1E3A8A",
     minHeight: 54,
@@ -331,6 +441,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginTop: 8,
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
   submitButtonText: {
     color: "#FFFFFF",
